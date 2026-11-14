@@ -1,0 +1,131 @@
+services:
+  # 1. PostgreSQL with pgvector extension
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: fittr-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fittr_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fittr_secret_pw}
+      POSTGRES_DB: ${POSTGRES_DB:-fittr_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fittr_user -d fittr_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 2. Redis Cache & Celery Broker
+  redis:
+    image: redis:7-alpine
+    container_name: fittr-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 3. MinIO S3-Compatible Object Storage (optional local S3)
+  minio:
+    image: minio/minio:RELEASE.2024-05-10T01-41-38Z
+    container_name: fittr-minio
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-fittr_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-fittr_minio_secret}
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+  # 4. Backend Flask REST API Gateway
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: fittr-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://fittr_user:fittr_secret_pw@db:5432/fittr_db
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - FRONTEND_URL=http://localhost:3000
+      - S3_STORAGE_MODE=s3
+      - S3_ENDPOINT_URL=http://minio:9000
+      - S3_BUCKET_NAME=fittr-garment-storage
+      - AWS_ACCESS_KEY_ID=fittr_minio
+      - AWS_SECRET_ACCESS_KEY=fittr_minio_secret
+      - SECRET_KEY=fittr-docker-secret-2026
+      - JWT_SECRET_KEY=fittr-docker-jwt-secret-2026
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./backend:/app
+
+  # 5. Celery Async Worker Queue (SAM2 & OpenFashionCLIP CV Pipeline)
+  celery-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: fittr-celery-worker
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: celery -A app.tasks.celery_app.celery_app worker --loglevel=info --concurrency=2
+    environment:
+      - DATABASE_URL=postgresql://fittr_user:fittr_secret_pw@db:5432/fittr_db
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - S3_STORAGE_MODE=s3
+      - S3_ENDPOINT_URL=http://minio:9000
+      - S3_BUCKET_NAME=fittr-garment-storage
+      - AWS_ACCESS_KEY_ID=fittr_minio
+      - AWS_SECRET_ACCESS_KEY=fittr_minio_secret
+      - SECRET_KEY=fittr-docker-secret-2026
+      - JWT_SECRET_KEY=fittr-docker-jwt-secret-2026
+    volumes:
+      - ./backend:/app
+
+  # 6. Frontend Next.js Application
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: fittr-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:5000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+

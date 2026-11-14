@@ -1,0 +1,107 @@
+import io
+from PIL import Image
+
+def create_test_image(color=(226, 125, 96), size=(300, 300)):
+    """Creates in-memory PNG image bytes."""
+    buf = io.BytesIO()
+    img = Image.new("RGBA", size, color)
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return buf
+
+def test_item_upload_and_cv_pipeline(client, auth_headers):
+    img_buf = create_test_image()
+    res = client.post(
+        "/api/items",
+        headers={"Authorization": auth_headers["Authorization"]},
+        data={
+            "file": (img_buf, "tshirt.png", "image/png"),
+            "name": "Terracotta Tee",
+            "category": "upperwear",
+        },
+        content_type="multipart/form-data"
+    )
+    assert res.status_code == 202
+    data = res.get_json()
+    assert "job_id" in data
+    assert "item_id" in data
+
+    # Poll job status
+    job_id = data["job_id"]
+    job_res = client.get(f"/api/items/jobs/{job_id}", headers=auth_headers)
+    assert job_res.status_code == 200
+    job_data = job_res.get_json()
+    assert job_data["status"] in ("queued", "processing", "completed")
+
+def test_items_list_and_filter(client, auth_headers):
+    img_buf = create_test_image()
+    client.post(
+        "/api/items",
+        headers={"Authorization": auth_headers["Authorization"]},
+        data={"file": (img_buf, "trousers.png", "image/png"), "name": "Sage Trousers", "category": "lowerwear"},
+        content_type="multipart/form-data"
+    )
+
+    list_res = client.get("/api/items", headers=auth_headers)
+    assert list_res.status_code == 200
+    items = list_res.get_json()["items"]
+    assert len(items) >= 1
+
+    # Filter by category
+    filter_res = client.get("/api/items?category=lowerwear", headers=auth_headers)
+    assert filter_res.status_code == 200
+    assert len(filter_res.get_json()["items"]) >= 1
+
+def test_idor_protection_on_items(client, auth_headers):
+    # Create item for User A
+    img_buf = create_test_image()
+    up_res = client.post(
+        "/api/items",
+        headers={"Authorization": auth_headers["Authorization"]},
+        data={"file": (img_buf, "shirt.png", "image/png"), "name": "User A Item"},
+        content_type="multipart/form-data"
+    )
+    item_id = up_res.get_json()["item_id"]
+
+    # Register User B
+    b_res = client.post("/api/auth/register", json={
+        "email": "userb@fittr.dev",
+        "password": "Password123!"
+    })
+    token_b = b_res.get_json()["access_token"]
+    headers_b = {"Authorization": f"Bearer {token_b}", "Content-Type": "application/json"}
+
+    # User B attempts to access User A's item -> Must return 404 (IDOR prevention)
+    idor_res = client.get(f"/api/items/{item_id}", headers=headers_b)
+    assert idor_res.status_code == 404
+
+def test_upload_unsupported_media_type(client, auth_headers):
+    # Upload text bytes instead of valid image
+    fake_file = io.BytesIO(b"Not an image file text")
+    res = client.post(
+        "/api/items",
+        headers={"Authorization": auth_headers["Authorization"]},
+        data={"file": (fake_file, "notes.txt", "text/plain")},
+        content_type="multipart/form-data"
+    )
+    assert res.status_code == 415
+    data = res.get_json()
+    assert data["error"]["code"] == "UNSUPPORTED_MEDIA_TYPE"
+
+def test_upload_payload_too_large(client, auth_headers, monkeypatch):
+    # Temporarily set MAX_CONTENT_LENGTH to small value to test 413
+    from flask import current_app
+    img_buf = create_test_image(size=(300, 300))
+    # We patch max_size in validate_image_upload or config
+    monkeypatch.setitem(client.application.config, "MAX_CONTENT_LENGTH", 100)
+    res = client.post(
+        "/api/items",
+        headers={"Authorization": auth_headers["Authorization"]},
+        data={"file": (img_buf, "tshirt.png", "image/png")},
+        content_type="multipart/form-data"
+    )
+    assert res.status_code == 413
+    data = res.get_json()
+    assert data["error"]["code"] == "PAYLOAD_TOO_LARGE"
+
+

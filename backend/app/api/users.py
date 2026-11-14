@@ -1,0 +1,77 @@
+from flask import Blueprint, jsonify, g, make_response
+from app.models.base import db
+from app.core.middleware import jwt_required, validate_request, audit_log
+from app.core.security import clear_refresh_cookie
+from app.schemas.user import UserUpdateSchema, OnboardingSchema
+
+users_bp = Blueprint("users", __name__, url_prefix="/api/users")
+
+@users_bp.route("/me", methods=["GET"])
+@jwt_required
+def get_current_user_profile():
+    """Returns profile for current authenticated user."""
+    return jsonify({
+        "user": g.current_user.to_dict(include_sensitive=True)
+    }), 200
+
+@users_bp.route("/me", methods=["PATCH"])
+@jwt_required
+@validate_request(UserUpdateSchema)
+def update_current_user_profile(validated_data: UserUpdateSchema):
+    """Updates user profile information."""
+    user = g.current_user
+    if validated_data.name is not None:
+        user.name = validated_data.name
+    if validated_data.avatar_url is not None:
+        user.avatar_url = validated_data.avatar_url
+
+    db.session.commit()
+    audit_log("user_profile_updated", user.id, {"updated_fields": ["name", "avatar_url"]})
+
+    return jsonify({
+        "message": "Profile updated successfully.",
+        "user": user.to_dict(include_sensitive=True)
+    }), 200
+
+@users_bp.route("/me/onboarding", methods=["POST"])
+@jwt_required
+@validate_request(OnboardingSchema)
+def save_onboarding(validated_data: OnboardingSchema):
+    """
+    Saves cold-start intake (body type, style preference, sizing profile).
+    Marks onboarding as completed.
+    """
+    user = g.current_user
+    user.body_type = validated_data.body_type
+    user.style_preference = validated_data.style_preference
+    user.sizes = validated_data.sizes
+    user.onboarding_completed = True
+
+    db.session.commit()
+    audit_log("onboarding_completed", user.id, {
+        "body_type": user.body_type,
+        "style_preference": user.style_preference
+    })
+
+    return jsonify({
+        "message": "Onboarding preferences saved successfully.",
+        "user": user.to_dict()
+    }), 200
+
+@users_bp.route("/me", methods=["DELETE"])
+@jwt_required
+def delete_account():
+    """Deletes current user account and all associated wardrobe items/outfits."""
+    user = g.current_user
+    user_id = user.id
+
+    db.session.delete(user)
+    db.session.commit()
+    audit_log("account_deleted", user_id)
+
+    response = make_response(jsonify({
+        "message": "Account and all associated wardrobe data successfully deleted."
+    }), 200)
+    clear_refresh_cookie(response)
+    return response
+

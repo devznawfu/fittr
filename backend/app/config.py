@@ -1,0 +1,72 @@
+import os
+from datetime import timedelta
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+class Config:
+    SECRET_KEY = os.getenv("SECRET_KEY", "fittr-super-secret-development-key-2026")
+    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "fittr-jwt-secret-key-production-grade")
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=int(os.getenv("JWT_ACCESS_EXPIRES_MINUTES", "15")))
+    JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=int(os.getenv("JWT_REFRESH_EXPIRES_DAYS", "7")))
+
+    # Database configuration: PostgreSQL with pgvector support
+    # Fallback to local SQLite file for development without Docker
+    DATABASE_URL = os.getenv(
+        "DATABASE_URL",
+        f"sqlite:///{BASE_DIR / 'fittr.db'}"
+    )
+    # Fix potential postgres:// to postgresql:// for SQLAlchemy
+    if DATABASE_URL.startswith("postgres://"):
+        DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+    SQLALCHEMY_DATABASE_URI = DATABASE_URL
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "pool_pre_ping": True,
+    } if "sqlite" not in DATABASE_URL else {}
+
+    # Redis & Celery
+    REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", REDIS_URL)
+    CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", REDIS_URL)
+
+    # CORS
+    FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+    ALLOWED_ORIGINS = [
+        origin.strip() for origin in os.getenv("ALLOWED_ORIGINS", f"{FRONTEND_URL},http://127.0.0.1:3000").split(",")
+    ]
+
+    # Object Storage: S3 or Local Fallback
+    S3_STORAGE_MODE = os.getenv("S3_STORAGE_MODE", "local").lower()  # 's3' or 'local'
+    S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME", "fittr-garment-storage")
+    AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "")
+    AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "")
+    AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
+    S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL", None)  # For MinIO or LocalStack
+    LOCAL_UPLOAD_DIR = Path(os.getenv("LOCAL_UPLOAD_DIR", BASE_DIR / "uploads"))
+
+    # File Upload Guard Constraints
+    MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB maximum upload
+    ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
+    ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
+    MIN_IMAGE_DIMENSION = 150
+    MAX_IMAGE_DIMENSION = 6000
+
+    # Google OAuth
+    GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+    GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    GOOGLE_REDIRECT_URI = os.getenv(
+        "GOOGLE_REDIRECT_URI",
+        "http://localhost:3000/auth/callback"
+    )
+
+    # Weather API: OpenWeatherMap or Open-Meteo
+    WEATHER_API_KEY = os.getenv("WEATHER_API_KEY", "")
+    WEATHER_API_PROVIDER = os.getenv("WEATHER_API_PROVIDER", "open-meteo")  # default open-meteo requires no key
+
+    # Rate Limiting
+    RATELIMIT_AUTH = os.getenv("RATELIMIT_AUTH", "15/minute")
+    RATELIMIT_UPLOADS = os.getenv("RATELIMIT_UPLOADS", "20/minute")
+    RATELIMIT_DEFAULT = os.getenv("RATELIMIT_DEFAULT", "120/minute")
+
