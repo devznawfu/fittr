@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/router";
 import Layout from "../../components/Layout";
 import { authApi, setStoredAccessToken } from "../../lib/api";
@@ -9,11 +9,23 @@ export default function AuthCallbackPage() {
   const { refreshUser } = useAuth();
   const [status, setStatus] = useState("Authenticating your session...");
   const [error, setError] = useState("");
+  const hasAttemptedRef = useRef(false);
 
   useEffect(() => {
-    if (!router.isReady) return;
+    if (!router.isReady || hasAttemptedRef.current) return;
+    hasAttemptedRef.current = true;
 
-    const { code, state, mock_google, email, name } = router.query;
+    const { code, state, mock_google, email, name, error: oauthError } = router.query;
+
+    if (oauthError) {
+      setError(
+        oauthError === "access_denied"
+          ? "Google sign-in was cancelled."
+          : `Google authentication error: ${oauthError}`
+      );
+      setStatus("Authentication cancelled");
+      return;
+    }
 
     async function completeOAuth() {
       try {

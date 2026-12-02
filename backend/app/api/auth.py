@@ -207,7 +207,8 @@ def google_callback():
     google_id = None
     avatar = None
 
-    if mock_flag or not client_id or not client_secret:
+    is_mock = str(mock_flag).lower() in ("true", "1")
+    if is_mock or not client_id or not client_secret:
         # Development / demo fallback
         mock_email = request.args.get("email") or "student@fittr.dev"
         mock_name = request.args.get("name") or "Fittr Student"
@@ -215,6 +216,14 @@ def google_callback():
         name = mock_name
         google_id = f"google_mock_{secrets.token_hex(8)}"
     else:
+        if not code:
+            return jsonify({
+                "error": {
+                    "code": "MISSING_OAUTH_CODE",
+                    "message": "Authorization code is missing from Google callback."
+                }
+            }), 400
+
         # Real Google OAuth Code Exchange
         token_url = "https://oauth2.googleapis.com/token"
         data = {
@@ -224,23 +233,43 @@ def google_callback():
             "redirect_uri": redirect_uri,
             "grant_type": "authorization_code"
         }
-        res = requests.post(token_url, data=data, timeout=10)
+        try:
+            res = requests.post(token_url, data=data, timeout=10)
+        except requests.RequestException as exc:
+            current_app.logger.error(f"Google OAuth token network error: {exc}")
+            return jsonify({
+                "error": {
+                    "code": "OAUTH_NETWORK_ERROR",
+                    "message": "Unable to reach Google authentication servers."
+                }
+            }), 502
+
         if not res.ok:
+            current_app.logger.warning(f"Google OAuth token exchange failed: status={res.status_code}")
             return jsonify({
                 "error": {
                     "code": "OAUTH_EXCHANGE_FAILED",
-                    "message": "Failed to exchange code with Google."
+                    "message": "Failed to exchange authorization code with Google."
                 }
             }), 400
 
         tokens = res.json()
-        id_token_jwt = tokens.get("id_token")
         # Verify user info
-        userinfo_res = requests.get(
-            "https://www.googleapis.com/oauth2/v3/userinfo",
-            headers={"Authorization": f"Bearer {tokens.get('access_token')}"},
-            timeout=10
-        )
+        try:
+            userinfo_res = requests.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {tokens.get('access_token')}"},
+                timeout=10
+            )
+        except requests.RequestException as exc:
+            current_app.logger.error(f"Google OAuth userinfo network error: {exc}")
+            return jsonify({
+                "error": {
+                    "code": "OAUTH_NETWORK_ERROR",
+                    "message": "Unable to retrieve Google user profile."
+                }
+            }), 502
+
         if not userinfo_res.ok:
             return jsonify({
                 "error": {

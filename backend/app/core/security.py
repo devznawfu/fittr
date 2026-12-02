@@ -112,12 +112,19 @@ def clear_refresh_cookie(response: Response) -> None:
 # OAuth State CSRF Protection
 OAUTH_STATE_SECRET = secrets.token_hex(32)
 
+def _get_oauth_state_secret() -> str:
+    try:
+        return current_app.config.get("SECRET_KEY") or OAUTH_STATE_SECRET
+    except RuntimeError:
+        return OAUTH_STATE_SECRET
+
 def generate_oauth_state() -> str:
     """Generates a signed, timestamped state token for OAuth CSRF protection."""
     timestamp = str(int(time.time()))
     nonce = secrets.token_hex(16)
     raw = f"{timestamp}:{nonce}"
-    signature = hashlib.sha256(f"{raw}:{OAUTH_STATE_SECRET}".encode("utf-8")).hexdigest()[:24]
+    secret = _get_oauth_state_secret()
+    signature = hashlib.sha256(f"{raw}:{secret}".encode("utf-8")).hexdigest()[:24]
     return f"{raw}:{signature}"
 
 def verify_oauth_state(state: str, max_age_seconds: int = 600) -> bool:
@@ -130,7 +137,8 @@ def verify_oauth_state(state: str, max_age_seconds: int = 600) -> bool:
         timestamp = int(timestamp_str)
         if time.time() - timestamp > max_age_seconds:
             return False
-        expected_sig = hashlib.sha256(f"{timestamp_str}:{nonce}:{OAUTH_STATE_SECRET}".encode("utf-8")).hexdigest()[:24]
+        secret = _get_oauth_state_secret()
+        expected_sig = hashlib.sha256(f"{timestamp_str}:{nonce}:{secret}".encode("utf-8")).hexdigest()[:24]
         return secrets.compare_digest(signature, expected_sig)
     except Exception:
         return False
