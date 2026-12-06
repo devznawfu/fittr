@@ -60,6 +60,9 @@ class Config:
     AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "")
     AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
     S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL", None)  # For MinIO or LocalStack
+    # e.g. "AES256" on a store that has server-side encryption keys; leave unset
+    # for the docker MinIO, which has no KMS and rejects the header.
+    S3_SERVER_SIDE_ENCRYPTION = os.getenv("S3_SERVER_SIDE_ENCRYPTION", "").strip()
     LOCAL_UPLOAD_DIR = Path(os.getenv("LOCAL_UPLOAD_DIR", BASE_DIR / "uploads"))
 
     # File Upload Guard Constraints

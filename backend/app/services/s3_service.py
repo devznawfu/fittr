@@ -23,6 +23,15 @@ class StorageService:
         self.local_dir = Path(app.config.get("LOCAL_UPLOAD_DIR", Path(app.root_path) / "uploads"))
         self.local_dir.mkdir(parents=True, exist_ok=True)
         self.secret_key = app.config["SECRET_KEY"]
+        # Optional ServerSideEncryption header (e.g. "AES256"). Unset by default:
+        # MinIO without a KMS key rejects it, and AWS S3 already encrypts every
+        # new object with SSE-S3 when the header is absent.
+        self.server_side_encryption = app.config.get("S3_SERVER_SIDE_ENCRYPTION") or None
+        # Only a dev store (MinIO / LocalStack, i.e. a custom endpoint) gets its
+        # bucket created on demand; on real AWS a missing bucket is a config
+        # error and must fail loudly.
+        self.create_missing_bucket = bool(app.config.get("S3_ENDPOINT_URL"))
+        self._bucket_checked = False
 
         self.s3_client = None
         if self.mode == "s3":
@@ -40,15 +49,38 @@ class StorageService:
                 app.logger.warning(f"Failed to initialize boto3 S3 client ({e}). Falling back to local storage.")
                 self.mode = "local"
 
+    def _ensure_bucket(self) -> None:
+        """Once per process: create the bucket on a dev store if it is missing.
+        New MinIO buckets are private, so images stay reachable only through
+        signed URLs (CLAUDE.md section 11)."""
+        if self._bucket_checked or not self.create_missing_bucket:
+            return
+        from botocore.exceptions import ClientError
+        try:
+            self.s3_client.head_bucket(Bucket=self.bucket)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") not in ("404", "NoSuchBucket", "NotFound"):
+                raise
+            try:
+                self.s3_client.create_bucket(Bucket=self.bucket)
+            except ClientError as create_exc:
+                # Another process created it first.
+                if create_exc.response.get("Error", {}).get("Code") not in (
+                        "BucketAlreadyOwnedByYou", "BucketAlreadyExists"):
+                    raise
+        self._bucket_checked = True
+
     def upload_file(self, file_bytes: bytes, key: str, content_type: str = "image/png") -> str:
         """Uploads file bytes to storage under the given key."""
         if self.mode == "s3" and self.s3_client:
+            self._ensure_bucket()
+            extra = {"ServerSideEncryption": self.server_side_encryption} if self.server_side_encryption else {}
             self.s3_client.put_object(
                 Bucket=self.bucket,
                 Key=key,
                 Body=file_bytes,
                 ContentType=content_type,
-                ServerSideEncryption="AES256"
+                **extra,
             )
             return key
         else:
