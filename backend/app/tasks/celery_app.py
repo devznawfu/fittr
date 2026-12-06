@@ -10,7 +10,7 @@ def make_celery(app_name=__name__):
         app_name,
         broker=broker_url,
         backend=result_backend,
-        include=["app.tasks.cv_pipeline"]
+        include=["app.tasks.cv_pipeline", "app.tasks.preference"]
     )
 
     celery.conf.update(

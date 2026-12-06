@@ -141,5 +141,10 @@ def create_app(config_class=Config):
                 _add_missing_columns(conn, app.logger)
                 migrated_users = migrate_outfit_item_ids(conn, app.logger)
 
+        if migrated_users:
+            from app.tasks.preference import recompute_preference_vector
+            for migrated_user in migrated_users:
+                recompute_preference_vector(migrated_user)
+
     return app
 

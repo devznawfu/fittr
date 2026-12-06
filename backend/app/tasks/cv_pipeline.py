@@ -2,14 +2,13 @@ import io
 import math
 import random
 import logging
-from concurrent.futures import ThreadPoolExecutor
 from typing import Tuple, List, Optional
 from PIL import Image, ImageOps, ImageFilter
 from app.tasks.celery_app import celery_app
 from app.services.s3_service import storage_service
+from app.tasks.dispatch import dispatch, local_thread_pool  # noqa: F401 (pool re-exported)
 
 logger = logging.getLogger("fittr.cv")
-local_thread_pool = ThreadPoolExecutor(max_workers=3)
 
 # Canonical Fashion Palette definitions
 PALETTE_MAP = {
@@ -324,27 +323,5 @@ def process_garment_task(self, job_id: str, item_id: str):
     execute_cv_pipeline(job_id, item_id, app)
 
 def dispatch_cv_pipeline(job_id: str, item_id: str, app=None):
-    """
-    Smart job dispatcher:
-    If running under test mode, executes synchronously for deterministic assertions.
-    If Celery broker is active, dispatches asynchronously to Celery queue.
-    Otherwise, executes in local background thread pool.
-    """
-    from flask import current_app
-    actual_app = app or (current_app._get_current_object() if current_app else None)
-
-    if actual_app and actual_app.config.get("TESTING"):
-        execute_cv_pipeline(job_id, item_id, actual_app)
-        return
-
-    # Check if Celery is enabled via environment or config
-    use_celery = actual_app.config.get("USE_CELERY", False) if actual_app else False
-    if use_celery:
-        try:
-            process_garment_task.delay(job_id, item_id)
-            logger.info(f"Dispatched CV task {job_id} to Celery queue.")
-            return
-        except Exception as e:
-            logger.info(f"Celery queue error ({e}). Falling back to local worker pool.")
-
-    local_thread_pool.submit(execute_cv_pipeline, job_id, item_id, actual_app)
+    """Queue the CV pipeline (Celery), or run it in the local pool / inline under tests."""
+    dispatch(process_garment_task, execute_cv_pipeline, job_id, item_id, app=app, label="CV")
