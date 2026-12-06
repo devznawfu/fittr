@@ -1,0 +1,291 @@
+# fittr — Collaborator Guide & Development Status
+
+**Who this is for:** everyone on the fittr team, especially before the **defense and oral revalida**.
+**What it covers:** (1) how the system works, explained in the terms used in IT 3206N; (2) what you must be able to answer; (3) where development stands right now.
+
+The full technical spec is [CLAUDE.md](CLAUDE.md). This file is the readable version, plus the progress log.
+
+> **Honesty rule for the defense:** only say a feature works if you have seen it work. If something is still a stand-in (see Section 7), say so plainly. A panel forgives "not done yet". It does not forgive a claim that falls apart under one follow-up question.
+
+---
+
+## 1. Team & roles
+
+| Role | Who | Responsibility |
+|---|---|---|
+| Development lead | Johnfranz | All backend/frontend implementation from here on; final say on the spec |
+| Initial scaffold | (teammate — commits `032db4e`, `08a77f3`) | Built the first version: project structure, upload pipeline, security middleware, all pages |
+| Defense & docs | *rest of team — fill in names* | Learn Sections 2–6 of this file, prepare the demo, rehearse the Q&A in Section 6 |
+| Testing | *fill in* | Click through every page before each check-in; report bugs as GitHub issues |
+
+You do **not** need to write code to defend this project well. You **do** need to be able to explain every arrow in the diagram in Section 3.
+
+---
+
+## 2. fittr in 60 seconds
+
+fittr is a digital wardrobe. You take a photo of a piece of clothing. fittr cuts out the background, works out what it is (a top? jeans? shoes?) and its color, and saves it to your closet. When you open the app, it suggests a full outfit for today. It looks at **today's weather**, whether the **colors go together**, and what you **liked or rejected before**. Sign-in is through Google only.
+
+### The professor's requirement, checked off
+
+| Requirement | In fittr | One-line answer for the panel |
+|---|---|---|
+| **1 internal API** | **fittr REST API** (Flask, `backend/app/api/`) consumed by our Next.js frontend | "Our own REST API. We define its contract: JSON endpoints, JWT auth and one standard error shape." |
+| **External API #1** | **Google Identity** (OAuth 2.0 / OpenID Connect) | "Google owns user identity. We exchange an authorization code for a signed ID token and verify it on our server." |
+| **External API #2** | **Open-Meteo** (weather forecast + geocoding) | "Open-Meteo owns weather data. Our server proxies it, normalizes it to one format, and feeds it into outfit generation." |
+| **Middleware** | **Flask API as the integration hub** + **Redis/Celery message queue** + the **HTTP middleware chain** | "We use a hub instead of point-to-point. The browser talks only to our API, and the API talks to everything else. Slow AI work goes through a message queue." |
+
+---
+
+## 3. How the system works (big picture)
+
+```
+ Browser (Next.js)
+      │  REST + JSON + JWT          ◄── INTERNAL API
+      ▼
+ ┌─────────────────────────────┐
+ │  fittr API (Flask)  = HUB   │    ◄── MIDDLEWARE
+ │  CORS → rate limit → JWT →  │
+ │  validate → handler → log   │
+ └──┬──────────┬───────┬───────┘
+    │          │       │
+    ▼          │       ▼
+ Google        │     Open-Meteo        ◄── EXTERNAL APIs #1 and #2
+ (sign-in)     │     (weather)
+               ▼
+  Postgres+pgvector     Redis queue ──► CV worker (Celery)
+  (our database)        (message          cuts out background,
+                         middleware)      tags, embeds
+  S3 / MinIO  ◄─────────────────────────┘
+  (photos, private)
+```
+
+### Where fittr sits on the course's models
+
+**The four levels of integration** (same requirement, different place to integrate):
+
+| Level | Used in fittr? | Where |
+|---|---|---|
+| L1 Data level | Yes, a little | Garment photos are moved into object storage, and the upload pipeline is a small ETL (Section 4.2) |
+| **L2 Application / API level** | **Yes, the main one** | Frontend → our REST API; our API → Google; our API → Open-Meteo |
+| L3 Business process level | Yes | The upload workflow is **orchestrated**: one component (the API) starts it, the worker runs the steps, and job state survives a restart |
+| L4 Presentation level | Yes, lightly | Google sign-in gives single sign-on; the dashboard shows weather + wardrobe + outfit on one screen |
+
+**Architectural evolution** (Siloed → Point-to-Point → Middleware → SOA/Micro):
+
+- fittr is **not point-to-point**. The frontend never calls Google, Open-Meteo, the database or the worker directly.
+- fittr is a **middleware (hub)** design, laid out **service-oriented**: frontend, API, worker, database, Redis and storage each run in their own container (`docker-compose.yml`) and talk over standard protocols.
+- Why it matters: with 5 systems wired point-to-point you could need n(n−1)/2 = **10 connections**. Through a hub, each system needs **1**.
+
+### Source of truth: one system owns each fact
+
+| Fact | Owner |
+|---|---|
+| Who you are | **Google** (we copy Google's `sub` ID into our `users` table) |
+| Your closet, tags, outfits, feedback | **fittr's database** |
+| The actual photo bytes | **Object storage** (S3 / MinIO) |
+| Today's weather | **Open-Meteo** (we cache it briefly; we never treat our copy as the truth) |
+
+---
+
+## 4. The four flows you must be able to walk through
+
+The course says: **follow the data.** Every arrow is an interface someone had to build, secure, monitor and eventually change.
+
+### 4.1 Sign-in (External API #1)
+
+1. User clicks **Sign in with Google** → frontend calls `GET /api/auth/google`.
+2. Our API returns a Google URL with a signed **`state`** token (anti-CSRF).
+3. The browser goes to Google. The user picks an account. Google redirects back with a one-time **`code`**.
+4. Our API (server-to-server) exchanges `code` + client secret for an **ID token** from Google.
+5. Our API **verifies** the token: signature, audience = our client ID, issuer = Google, not expired, `email_verified = true`.
+6. Our API **maps** the claims into a `users` row (data mapping in Section 5) and issues our own short-lived **access token** (15 min) plus a **refresh token** in an httpOnly cookie.
+
+- *What must be mapped:* Google's `sub`/`email`/`name`/`picture` → our `users` columns.
+- *What must be decided:* sync. The user is waiting, so this is real-time request/response.
+- *What must be monitored:* failed token exchanges (`502`) and CSRF failures (`403`).
+
+### 4.2 Uploading a garment (an ETL pipeline + async middleware)
+
+1. **Extract:** the user drops a photo → `POST /api/items`. The middleware chain checks the token, the rate limit, the real file type and the size. The raw photo is saved **unchanged** to storage. An `items` row and an `async_jobs` row are created.
+2. The API puts a message on the **Redis queue** and immediately returns **`202 Accepted` + `job_id`**. The user is **not** kept waiting.
+3. **Transform:** the Celery worker picks up the message → removes the background → finds the dominant colors → classifies the category → computes a 512-number **embedding**.
+4. **Load:** the worker saves the cut-out PNG, writes tags + embedding into the `items` row, and marks the job `completed` (or `failed` with a reason).
+5. The frontend **polls** `GET /api/items/jobs/<job_id>` and shows "Processing…" until it is done.
+
+- *Why async:* the AI step can take seconds. Running it inside the HTTP request would block the server. This is the **sync vs async** distinction: async means the caller hands off the message and continues.
+- *Processing type:* **real-time / streaming** ETL (each upload is processed as it arrives), not batch.
+
+### 4.3 Generating an outfit (Internal API + External API #2 together)
+
+1. Dashboard loads → `GET /api/weather?lat=&lon=` → our API calls **Open-Meteo**, transforms the answer, and returns one clean `WeatherContext`.
+2. User taps **Mix** → `POST /api/outfits/generate`.
+3. Engine: **filter** by weather (no linen at 10 °C, no suede in rain) → **search** similar items with pgvector → **score** combinations on color harmony + weather fit + your taste → return the best one.
+4. The outfit is saved and shown on `/roulette/result/<id>`.
+
+### 4.4 Feedback (the learning loop)
+
+1. User taps **Accept**, **Reject** or **Worn** → `POST /api/outfits/<id>/feedback`.
+2. The API records it right away (fast, sync).
+3. A **background task** updates your "taste vector": a running average of the items you accepted or wore. Rejects make that *pair* of items less likely next time.
+4. This is **not** a trained AI model. It is a **rule-based re-ranker on top of vector similarity**. That was a deliberate scope decision (a trained model is too much for the timeline).
+
+---
+
+## 5. Data mapping, the way the course teaches it
+
+Data mapping is **a specification linking source fields to target fields, written before implementation.** The full tables are in CLAUDE.md Section 7. Learn these two well.
+
+### Open-Meteo → fittr (External API #2)
+
+| Source field | Target field | Rule | Structural or value? |
+|---|---|---|---|
+| `current { ... }` (nested object) | flat top-level fields | Flatten | **Structural** |
+| `current.temperature_2m` | `temperature` | Round to 1 decimal | Value |
+| `current.weather_code` (e.g. `61`) | `condition` (e.g. `"Rain"`) | **Translate code via lookup** | Value |
+| `current.precipitation` | `precipitation_mm` | Copy | Value |
+| `precipitation_mm` + `condition` | `is_raining` | Derive (> 0.1 mm or rainy code) | Value |
+| `current.wind_speed_10m` | `wind_speed_kmh` | Round | Value |
+| *(upstream down)* | whole object | Use the cached value, else return an error | Default rule |
+
+### Google ID token → `users` (External API #1)
+
+| Source | Target | Rule | Notes |
+|---|---|---|---|
+| `sub` | `google_id` | Rename | **Key strategy:** how we recognize the same person every time |
+| `email` | `email` | Trim + lowercase | Value transformation |
+| `email_verified` | — | Reject if `false` | Validation |
+| `name` | `name` | Copy; default to the email prefix if missing | Apply default |
+| `picture` | `avatar_url` | Copy only if empty | **Conflict rule:** the user's own choice wins |
+
+### A real mapping bug we found (good example for the panel)
+
+The weather endpoint returns **`precipitation_mm`**, but the roulette page sends **`rain_probability`** to the outfit generator, and that field doesn't exist in the Open-Meteo response. So the generator always receives `rain_probability = 0`. This is the course's classic failure: **field names that don't match across a boundary, silently losing data.** The fix is one shared `WeatherContext` contract used end to end (on the to-do list, Section 7).
+
+---
+
+## 6. Defense & oral revalida Q&A
+
+Practise answering these out loud in 2–3 sentences each.
+
+**Requirement questions**
+
+- **What is your internal API?** Our Flask REST API under `/api`, consumed by our Next.js frontend. We own both sides, so we define and control the contract: endpoints, JSON fields and error format.
+- **What are your two external APIs, and why those?** Google Identity, because it owns user identity and lets us avoid storing passwords at all. Open-Meteo, because outfits must depend on the weather, and it's free with no API key.
+- **Where is the middleware?** Two answers. Architecturally, our API is the **hub** between the browser and every other system, and Redis + Celery is **message-oriented middleware** between the API and the AI worker. Inside the API, every request passes a **middleware chain**: CORS → rate limit → JWT check → validation → handler → error handler → audit log.
+
+**Integration concepts, applied to fittr**
+
+- **Point-to-point or middleware?** Middleware (hub). The browser has exactly one connection, to our API. A new service later means one new connection at the hub and no frontend change.
+- **Give an example of sync vs async.** Sync: sign-in, where the user waits for the answer. Async: garment upload, which returns `202` and a `job_id` immediately while the worker processes in the background.
+- **What is coupling here?** The frontend depends on our API's **contract**, not on our database schema or on Google's response format. We could switch weather providers without touching the frontend. That's **loose coupling**.
+- **What is the contract of your API?** The published endpoints, fields, types and errors. Every error looks like `{"error": {"code", "message"}}`. Breaking it silently would break the frontend.
+- **What is the payload in your upload call?** The image file in a multipart body. The envelope is the HTTP headers, including the JWT.
+- **Where does idempotency matter?** Feedback: if the network retries "Worn", the item's wear count must not go up twice. Deletes are also safe to repeat.
+- **Latency vs throughput?** Weather is cached for 10 minutes to cut latency. The CV queue protects throughput, because many uploads can wait in line without slowing the API.
+- **What's your source of truth?** Google for identity, our database for wardrobe and outfits, object storage for photos, Open-Meteo for weather.
+- **Where is ETL in your system?** Upload: **Extract** (save the raw photo) → **Transform** (cut out, color, classify, embed) → **Load** (write tags + embedding to the database). It is real-time/streaming, not batch.
+- **Structural vs value transformation, with an example?** Structural: flattening Open-Meteo's nested `current` object into top-level fields. Value: translating weather code `61` into `"Rain"` through a lookup.
+- **Why JSON and not XML or CSV?** JSON is the standard for REST APIs, is lightweight, and supports nesting (an outfit contains a list of items). CSV is flat with no types. XML is heavier and mostly used for SOAP/legacy systems. Both our external APIs already speak JSON.
+
+**Security questions**
+
+- **Why not call Open-Meteo or Google straight from the browser?** It would turn the frontend into point-to-point integration, and the Google client secret (or any weather key) would be exposed. The server keeps secrets and normalizes data.
+- **How do you stop user A from seeing user B's closet?** Every query filters by both the item ID **and** the logged-in user's ID (IDOR protection). Another user's item returns `404`, as if it doesn't exist.
+- **Why are photos not public?** Wardrobes are personal data. Images sit in a private bucket and are served only through signed links that expire.
+- **Where are tokens stored?** A short-lived access token is kept in memory/session storage. The refresh token is in an **httpOnly** cookie that JavaScript can't read, which protects it against XSS theft.
+
+**"Is it real?" questions — answer honestly, using Section 7**
+
+- **Is the AI real?** Answer with the current status from Section 7. The recommendation engine is **rule-based by design** (color theory + weather + vector similarity). The garment recognition models (SAM2 / OpenFashionCLIP) are either "running" or "a simpler stand-in we're replacing". Say whichever is true on defense day.
+- **What happens if Google or Open-Meteo is down?** Calls have timeouts (10s / 5s). Weather falls back to the last cached value, otherwise a clear error. Sign-in shows a readable error. Nothing hangs.
+
+---
+
+## 7. Development status
+
+_Last updated: 2026-12-06. Branch: `docs/collaborator-guides`._
+
+**Test suite:** `pytest` → **24 passed** (backend, run 2026-12-06 on the current code).
+
+### ✅ Done (from the initial scaffold)
+
+- All 13 planned pages plus a capsule planner and analytics page, in the agreed earthy minimalist design
+- Async upload: `202` + `job_id`, job polling, background worker (Celery, or a thread pool locally)
+- Security middleware: CORS, rate limiting, JWT, Pydantic validation, real-file-type upload guard, uniform errors, audit log
+- IDOR protection on every item/outfit/job/capsule query
+- Private images through expiring signed URLs
+- Weather proxy to Open-Meteo (server-side)
+- Accept / reject / worn feedback, with wear counting
+- Docker Compose stack: Postgres+pgvector, Redis, MinIO, API, worker, frontend
+- Hookify git guardrails (`.claude/`), plus this file and CLAUDE.md
+
+### 🔧 Known problems (being fixed, in this order)
+
+| # | Problem | Why it matters | Phase |
+|---|---|---|---|
+| 1 | Email/password login still exists, but the team decided **Google-only** | Contradicts the spec; it's also where the bugs below live | 1 |
+| 2 | A "mock Google" shortcut lets anyone sign in as any email | Account takeover | 1 |
+| 3 | Forgot-password returns the reset token in the response | Anyone can reset anyone's password | 1 |
+| 4 | Password reset crashes (`secrets.time` doesn't exist) | 500 error | 1 (removed with #1) |
+| 5 | Google's ID token is not verified (the userinfo endpoint is used instead) | Spec requires signature + audience checks | 1 |
+| 6 | SQLite temp files (`fittr.db-wal`, `-shm`) are committed | May contain real data; repo noise | 0 |
+| 7 | `/api/weather` needs no login, has no cache, no geocoding; Fog maps to "Pleasant" | Open proxy; slower; manual-city fallback missing | 2 |
+| 8 | `rain_probability` vs `precipitation_mm` mismatch (Section 5) | Rain never reaches the engine as data | 2 |
+| 9 | The recommender loops in Python instead of a pgvector query; no `preference_vector`, `outfit_items` or `outfit_feedback` tables | Doesn't match the locked algorithm | 3 |
+| 10 | CV is a **heuristic stand-in**: background removal by corner color, category from image shape, made-up embeddings | The README says SAM2/OpenFashionCLIP, but they aren't installed | 4 |
+| 11 | README overstates the AI and lists files that don't exist | Panel may read it | 5 |
+| 12 | Hard-coded fallback secrets in config / docker-compose | Fine for local dev only; must come from env | 1 |
+
+### 🗺️ Roadmap
+
+| Phase | Goal | Status |
+|---|---|---|
+| 0 | Repo hygiene: guardrails, docs, untrack DB files | In progress |
+| 1 | **Google-only auth**: verify the ID token, remove password endpoints, the mock bypass and the login form | Not started |
+| 2 | **Weather integration to spec**: JWT, 10-min cache, geocoding + manual city in Settings, one `WeatherContext` contract, server-side weather in `/generate` | Not started |
+| 3 | **Recommender to spec**: pgvector ANN, new tables, async preference-vector update | Not started |
+| 4 | **Real CV models** (SAM2 + OpenFashionCLIP), benchmark speed, or document the stand-in honestly | Not started |
+| 5 | **Defense prep**: rewrite the README, demo script, seed demo account with ~15 garments | Not started |
+
+Each phase lands as its own branch + PR. Watch the PR list to follow along.
+
+---
+
+## 8. Running it yourself (for demo practice)
+
+```bash
+# Backend (terminal 1)
+cd backend
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+pip install -r requirements.txt
+python run.py                   # http://localhost:5000/api/health
+
+# Frontend (terminal 2)
+cd frontend
+npm install
+npm run dev                     # http://localhost:3000
+```
+
+Without Docker the app uses SQLite, local file storage and a local thread pool, so nothing else needs installing. With Docker: `docker compose up --build`.
+
+---
+
+## 9. Before the defense — personal checklist
+
+- [ ] I can draw the diagram in Section 3 from memory and name the internal API, both external APIs and the middleware
+- [ ] I can walk through all four flows in Section 4, saying *what* moves, *how*, and *when*
+- [ ] I can explain one structural and one value transformation from Section 5
+- [ ] I can define coupling, contract, payload, sync vs async, idempotency, and latency vs throughput **using fittr examples**
+- [ ] I can explain point-to-point vs middleware vs SOA and say which one fittr is, and why
+- [ ] I know the current status of every item in Section 7 and won't overclaim
+- [ ] I have run the app locally at least once and uploaded a garment
+
+---
+
+## 10. Progress log
+
+| Date | Change |
+|---|---|
+| 2026-12-06 | Codebase reviewed against the planning spec. Added CLAUDE.md (spec), COLLABORATORS.md (this file) and git guardrails. Johnfranz takes over as development lead. Test suite: 24 passed. |
