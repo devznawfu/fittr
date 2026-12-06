@@ -238,7 +238,7 @@ _Last updated: 2026-12-06. Branch: `docs/collaborator-guides`._
 | 8 | `rain_probability` vs `precipitation_mm` mismatch (Section 5) | Rain never reaches the engine as data | 2 |
 | 9 | The recommender loops in Python instead of a pgvector query; no `preference_vector`, `outfit_items` or `outfit_feedback` tables | Doesn't match the locked algorithm | 3 |
 | 10 | CV is a **heuristic stand-in**: background removal by corner color, category from image shape, made-up embeddings | The README says SAM2/OpenFashionCLIP, but they aren't installed | 4 |
-| 11 | README overstates the AI and lists files that don't exist | Panel may read it | 5 |
+| 11 | ~~README overstates the AI and lists files that don't exist~~ **Interim fix:** README now describes the current state honestly; final rewrite after the models are real | Panel may read it | 5 |
 | 12 | Hard-coded fallback secrets in config / docker-compose | Fine for local dev only; must come from env | 1 |
 | 13 | Location denied or timed out → weather silently defaults to **New York** (frontend `useWeather.js` and backend `weather.py`); a failed weather call shows **made-up** "Pleasant, Clear sky" weather | Outfits get picked for the wrong city's weather with no warning; breaks the "never invent fake weather" rule (CLAUDE.md §7.2). Don't deny location during the demo until this is fixed | 2 |
 
