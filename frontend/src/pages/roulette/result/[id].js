@@ -128,7 +128,10 @@ export default function RouletteResultPage() {
         {/* Feedback Signal Banner */}
         {feedbackSubmitted && (
           <div className="mb-6 p-3 rounded-xl bg-[#85A389]/15 border border-[#85A389]/30 text-xs text-[#85A389] font-medium text-center">
-            Signal logged as <strong>{feedbackSubmitted}</strong>. The recommendation weights have updated.
+            Saved as <strong>{feedbackSubmitted}</strong>.{" "}
+            {feedbackSubmitted === "rejected"
+              ? "Fittr will steer away from these pieces together."
+              : "Your taste profile updates in the background for the next mix."}
           </div>
         )}
 

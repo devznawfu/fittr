@@ -1,14 +1,16 @@
 from flask import Blueprint, request, jsonify, g
+from sqlalchemy.exc import IntegrityError
 from app.services.weather_service import WeatherError, get_current_weather, resolve_location
 from app.models.base import db
 from app.models.item import Item
-from app.models.outfit import Outfit
+from app.models.outfit import ACTION_TO_STATUS, Outfit, OutfitFeedback, OutfitItem
 from app.models.capsule import Capsule
 from app.core.middleware import jwt_required, validate_request, audit_log
 from app.schemas.outfit import OutfitGenerateSchema, OutfitFeedbackSchema, OutfitFavoriteSchema, CapsuleGenerateSchema
 from app.services.ai_engine import ai_engine
 from app.services.capsule_engine import capsule_engine
 from app.services.s3_service import storage_service
+from app.tasks.preference import dispatch_preference_update
 
 outfits_bp = Blueprint("outfits", __name__, url_prefix="/api/outfits")
 
@@ -24,8 +26,8 @@ def build_items_lookup(item_ids, user_id):
 @validate_request(OutfitGenerateSchema)
 def generate_outfit(validated_data: OutfitGenerateSchema):
     """
-    AI Outfit Generation / Roulette engine.
-    Analyzes user's digital wardrobe, weather context, color theory, and past feedback.
+    Outfit roulette (CLAUDE.md section 8): weather filter -> pgvector candidates
+    -> color / weather / preference score -> best combination with its breakdown.
     """
     # Weather comes from the hub's weather service, never from the client.
     try:
@@ -38,8 +40,6 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
         user_id=g.user_id,
         weather=weather_dict,
         occasion=validated_data.occasion or "casual",
-        preferred_category=validated_data.preferred_category,
-        preferred_color=validated_data.preferred_color
     )
 
     if not result:
@@ -52,20 +52,22 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
 
     outfit = Outfit(
         user_id=g.user_id,
-        name=result.get("name", "Generated Outfit"),
-        item_ids=result.get("item_ids", []),
+        name=result["name"],
         weather_context=weather_dict,
-        occasion=result.get("occasion", "casual"),
+        occasion=result["occasion"],
         status="generated",
+        score=result["score"],
     )
+    for item, slot in result["pieces"]:
+        outfit.pieces.append(OutfitItem(item_id=item.id, slot=slot))
     db.session.add(outfit)
     db.session.commit()
 
-    audit_log("outfit_generated", g.user_id, {"outfit_id": outfit.id, "metrics": result.get("metrics")})
+    audit_log("outfit_generated", g.user_id, {"outfit_id": outfit.id, "metrics": result["metrics"]})
 
     items_lookup = build_items_lookup(outfit.item_ids, g.user_id)
     outfit_dict = outfit.to_dict(items_lookup=items_lookup)
-    outfit_dict["metrics"] = result.get("metrics", {})
+    outfit_dict["metrics"] = result["metrics"]
 
     return jsonify({
         "message": "Outfit generated successfully.",
@@ -168,51 +170,50 @@ def get_outfit(outfit_id: str):
 @validate_request(OutfitFeedbackSchema)
 def submit_feedback(outfit_id: str, validated_data: OutfitFeedbackSchema):
     """
-    Records training signal feedback ('accepted' | 'rejected' | 'worn') for reinforcement loop.
-    Protected by IDOR check.
+    Appends accept / reject / worn to the outfit_feedback log. Idempotent per
+    (outfit, action): a retry changes nothing. Accept and worn queue an async
+    preference-vector update; reject only feeds the rejected-pair penalty.
     """
     outfit = Outfit.query.filter_by(id=outfit_id, user_id=g.user_id).first()
     if not outfit:
-        return jsonify({
-            "error": {
-                "code": "OUTFIT_NOT_FOUND",
-                "message": "Outfit record not found."
-            }
-        }), 404
+        return jsonify({"error": {"code": "OUTFIT_NOT_FOUND", "message": "Outfit record not found."}}), 404
 
-    status_val = validated_data.status.lower().strip()
-    if status_val not in ("accepted", "rejected", "worn", "generated"):
+    action = validated_data.action
+    db.session.add(OutfitFeedback(outfit_id=outfit.id, user_id=g.user_id, action=action))
+    try:
+        db.session.flush()
+    except IntegrityError:
+        # Already recorded (network retry or double tap): a no-op.
+        db.session.rollback()
+        outfit = Outfit.query.filter_by(id=outfit_id, user_id=g.user_id).first()
         return jsonify({
-            "error": {
-                "code": "INVALID_FEEDBACK_STATUS",
-                "message": "Status must be one of: 'accepted', 'rejected', 'worn'."
-            }
-        }), 400
+            "message": f"Outfit already marked as {ACTION_TO_STATUS[action]}.",
+            "duplicate": True,
+            "outfit": outfit.to_dict(items_lookup=build_items_lookup(outfit.item_ids, g.user_id)),
+        }), 200
 
-    outfit.status = status_val
+    outfit.status = ACTION_TO_STATUS[action]
     if validated_data.feedback_notes:
         outfit.feedback_notes = validated_data.feedback_notes
 
-    # If marked as worn, increment item wear_count and update last_worn_at
-    if status_val == "worn" and outfit.item_ids:
+    if action == "worn" and outfit.item_ids:
         from datetime import datetime, timezone
         now_ts = datetime.now(timezone.utc)
-        items_to_update = Item.query.filter(Item.id.in_(outfit.item_ids), Item.user_id == g.user_id).all()
-        for itm in items_to_update:
+        for itm in Item.query.filter(Item.id.in_(outfit.item_ids), Item.user_id == g.user_id).all():
             itm.wear_count = (itm.wear_count or 0) + 1
             itm.last_worn_at = now_ts
 
     db.session.commit()
     audit_log("outfit_feedback_recorded", g.user_id, {
-        "outfit_id": outfit.id,
-        "status": status_val,
-        "items": outfit.item_ids
+        "outfit_id": outfit.id, "action": action, "items": outfit.item_ids,
     })
+    if action in ("accept", "worn"):
+        dispatch_preference_update(g.user_id)
 
-    items_lookup = build_items_lookup(outfit.item_ids, g.user_id)
     return jsonify({
-        "message": f"Outfit marked as {status_val}.",
-        "outfit": outfit.to_dict(items_lookup=items_lookup)
+        "message": f"Outfit marked as {outfit.status}.",
+        "duplicate": False,
+        "outfit": outfit.to_dict(items_lookup=build_items_lookup(outfit.item_ids, g.user_id)),
     }), 200
 
 @outfits_bp.route("/favorites", methods=["GET"])

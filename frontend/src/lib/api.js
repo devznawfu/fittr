@@ -227,13 +227,18 @@ export const itemsApi = {
 };
 
 // 4. Outfits API
+
+// The API takes an action (accept / reject / worn); the pages track the
+// resulting outfit status (accepted / rejected / worn).
+const FEEDBACK_ACTION = { accepted: "accept", rejected: "reject", worn: "worn" };
+
 export const outfitsApi = {
   // The server fetches the weather itself. Send device coordinates only when
   // the user has no saved city; otherwise the saved city is used.
-  generateOutfit: ({ occasion, preferred_color = null, lat, lon } = {}) =>
+  generateOutfit: ({ occasion, lat, lon } = {}) =>
     apiRequest("/api/outfits/generate", {
       method: "POST",
-      body: JSON.stringify({ occasion, preferred_color, lat, lon }),
+      body: JSON.stringify({ occasion, lat, lon }),
     }),
 
   getOutfit: (id) => apiRequest(`/api/outfits/${id}`),
@@ -241,7 +246,7 @@ export const outfitsApi = {
   submitFeedback: (id, status, feedback_notes = "") =>
     apiRequest(`/api/outfits/${id}/feedback`, {
       method: "POST",
-      body: JSON.stringify({ status, feedback_notes }),
+      body: JSON.stringify({ action: FEEDBACK_ACTION[status] ?? status, feedback_notes }),
     }),
 
   getFavorites: () => apiRequest("/api/outfits/favorites"),

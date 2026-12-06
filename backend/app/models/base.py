@@ -48,6 +48,9 @@ class EmbeddingVector(TypeDecorator):
     def process_result_value(self, value, dialect) -> Optional[List[float]]:
         if value is None:
             return None
+        if hasattr(value, "tolist"):
+            # pgvector returns a numpy array on Postgres; callers expect List[float].
+            value = value.tolist()
         if isinstance(value, (list, tuple)):
             return [float(x) for x in value]
         if isinstance(value, str):

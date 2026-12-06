@@ -40,6 +40,10 @@ class Config:
     REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", REDIS_URL)
     CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", REDIS_URL)
+    # Send background jobs (CV pipeline, preference update) to the Celery queue.
+    # Off by default so a laptop without Redis uses the local thread pool;
+    # docker-compose turns it on for the backend.
+    USE_CELERY = os.getenv("USE_CELERY", "false").strip().lower() in ("1", "true", "yes")
     # Response cache (weather): "redis" in Docker, in-memory otherwise.
     CACHE_BACKEND = os.getenv("CACHE_BACKEND", "memory")
 

@@ -20,7 +20,6 @@ export default function RoulettePage() {
   const { weather, coords, savedCity } = weatherState;
 
   const [occasion, setOccasion] = useState("casual");
-  const [preferredColor, setPreferredColor] = useState("");
   const [mixing, setMixing] = useState(false);
   const [error, setError] = useState(null); // { message, code }
 
@@ -34,7 +33,6 @@ export default function RoulettePage() {
       const location = !savedCity && coords ? { lat: coords.lat, lon: coords.lon } : {};
       const res = await outfitsApi.generateOutfit({
         occasion,
-        preferred_color: preferredColor || null,
         ...location,
       });
 

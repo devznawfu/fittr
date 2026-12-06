@@ -85,7 +85,7 @@ If the frontend called Google, Open-Meteo, the database and the worker directly,
 | 3 | JWT auth | Validate the bearer token and attach `g.user_id`. Applies to all `/api/*` except `/api/auth/*` and `/api/health` | `@jwt_required` |
 | 4 | Request validation | Pydantic schema check before the handler runs | `@validate_request(Schema)` |
 | 5 | File upload guard | Sniff the real image type (not the extension), cap the size, check dimensions | `validate_image_upload()` |
-| 6 | Async job dispatcher | Hand CV work to the queue; never run inference on a request thread | `dispatch_cv_pipeline()` |
+| 6 | Async job dispatcher | Hand CV and preference-vector work to the queue (Celery when `USE_CELERY`, else a local thread pool); never run it on a request thread | `tasks/dispatch.py::dispatch()`, via `dispatch_cv_pipeline()` and `dispatch_preference_update()` |
 | 7 | Error handler | Uniform JSON error shape; no stack traces in responses | `register_error_handlers()` |
 | 8 | Audit log | Structured log line for auth events and item mutations | `audit_log()` |
 
@@ -157,10 +157,10 @@ Current tables are marked ✅. Tables still to build are marked 🔲.
 | `users` | `id`, `google_id` (unique), `email` (unique), `name`, `avatar_url`, `body_type`, `style_preference`, `sizes` (JSON), `onboarding_completed`, `home_location` (JSON: saved weather city `{name, country, admin1, latitude, longitude}`) | ✅ (`password_hash` removed, Phase 1; `home_location` added, Phase 2) |
 | `items` | `id`, `user_id`, `name`, `category` ∈ {upperwear, lowerwear, footwear, outerwear, accessories}, `subcategory`, `color`, `secondary_color`, `style_tags`, `season`, `weather_suitability` {min_temp, max_temp, rain_safe}, `raw_image_key`, `processed_image_key`, `embedding` vector(512), `needs_review`, `status` ∈ {processing, ready, failed}, `wear_count`, `last_worn_at` | ✅ (add `status`) |
 | `async_jobs` | `id`, `user_id`, `item_id`, `status` ∈ {queued, processing, completed, failed}, `progress`, `current_step`, `error_message` | ✅ |
-| `outfits` | `id`, `user_id`, `score`, `weather_context` (JSON), `occasion`, `status`, `is_favorite`, `created_at` | ✅ (add `score`) |
-| `outfit_items` | `outfit_id`, `item_id`, `slot` ∈ {top, bottom, footwear, outerwear, accessory} | 🔲 replaces the `outfits.item_ids` JSON list |
-| `outfit_feedback` | `id`, `outfit_id`, `user_id`, `action` ∈ {accept, reject, worn}, `created_at` | 🔲 an append-only log; `outfits.status` keeps only the latest |
-| `user_preference_vector` | `user_id` (PK), `vector` vector(512), `updated_at` | 🔲 |
+| `outfits` | `id`, `user_id`, `score`, `weather_context` (JSON), `occasion`, `status`, `is_favorite`, `created_at` | ✅ (`score` added, Phase 3) |
+| `outfit_items` | `outfit_id`, `item_id`, `slot` ∈ {top, bottom, footwear, outerwear, accessory} | ✅ replaced the `outfits.item_ids` JSON list (Phase 3; old rows copied on startup) |
+| `outfit_feedback` | `id`, `outfit_id`, `user_id`, `action` ∈ {accept, reject, worn}, `created_at` | ✅ an append-only log, unique per (`outfit_id`, `action`); `outfits.status` keeps only the latest |
+| `user_preference_vector` | `user_id` (PK), `vector` vector(512), `updated_at` | ✅ (no row = cold start) |
 | `capsules` | multi-day packing plans | ✅ (extra feature, not part of the core defense) |
 
 **Ownership rule (IDOR):** every query on `items`, `outfits`, `async_jobs` and `capsules` filters by **both** `id` **and** `user_id = g.user_id`. A valid JWT alone is never enough.
@@ -205,7 +205,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 |---|---|---|
 | POST | `/generate` | `{occasion?, lat?, lon?}` → `201` `{outfit: {id, items[], score, metrics, weather_context}}`. The server fetches the weather itself through the weather service, so the client cannot send fake weather (a `weather` field in the body is ignored). Location: `lat`/`lon` if given, else the saved city, else `400 LOCATION_REQUIRED`; weather down with nothing cached → `502` |
 | GET | `/<id>` | outfit with resolved item cards |
-| POST | `/<id>/feedback` | `{action: "accept" \| "reject" \| "worn"}` → append to `outfit_feedback` and enqueue the async preference-vector update. **Idempotent per (outfit, action)**: a retried request must not double-count `wear_count` |
+| POST | `/<id>/feedback` | `{action: "accept" \| "reject" \| "worn"}` → append to `outfit_feedback` and enqueue the async preference-vector update. **Idempotent per (outfit, action)**: a retried request must not double-count `wear_count` (a repeat returns `200` with `duplicate: true` and changes nothing) |
 | GET / POST | `/favorites` | list / toggle |
 | GET | `/history` | last 50 outfits |
 
@@ -270,13 +270,15 @@ Data mapping is **a specification linking source fields to target fields, writte
 
 `POST /api/outfits/generate`:
 
-1. **Weather filter.** Get the `WeatherContext`. Keep the items whose `weather_suitability` contains the temperature, and drop items with `rain_safe = false` when `is_raining`. Require an outerwear slot below 14 °C if the user owns any.
+1. **Weather filter.** Get the `WeatherContext`. Keep the items whose `weather_suitability` contains the temperature, and drop items with `rain_safe = false` when `is_raining`. Require an outerwear slot below 14 °C if the user owns any; leave outerwear out above 26 °C. If the filter empties a required slot, use everything the user owns for it and list it in `relaxed_slots` (never silently).
 2. **Candidate search (pgvector).** For each slot (top, bottom, footwear, optional outerwear/accessory), run an ANN query with cosine distance (`<=>`) against the user's `preference_vector`, filtered by `user_id`, slot and step 1. Take the top K = 8 per slot. Cold start (no preference vector yet): use the mean embedding of the user's items, with the onboarding style as a tiebreak.
 3. **Score combinations.** For each combination (capped at 8×8×8):
-   `score = 0.40·color_harmony + 0.30·weather_fit + 0.30·preference_similarity − rejected_pair_penalty`
+   `score = 0.40·color_harmony + 0.30·weather_fit + 0.30·preference_similarity − rejected_pair_penalty − recent_penalty`
    - `color_harmony`: monochrome / tonal family / complementary / split-complementary / triadic / neutral-balance rules (`app/services/ai_engine.py`).
    - `preference_similarity`: mean cosine similarity of the items to `preference_vector`.
    - `rejected_pair_penalty`: from `outfit_feedback` rejects. It decays with a 30-day half-life.
+   - `recent_penalty` (team decision 2026-12-06): 0.30 × the overlap (Jaccard) with each outfit generated in the last 24 h, halving every 6 h; the largest one counts. Pressing Mix again gives the next-best outfit, with no randomness.
+   - Basis and limits of these rules, with references: `openspec/changes/recommender-to-spec/design.md`.
 4. **Return** the best combination with its `score` and score breakdown. Write `outfits` + `outfit_items`.
 
 `POST /api/outfits/<id>/feedback`:
