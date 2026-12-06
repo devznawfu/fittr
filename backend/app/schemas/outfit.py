@@ -9,8 +9,6 @@ class OutfitGenerateSchema(BaseModel):
     lat: Optional[float] = None
     lon: Optional[float] = None
     occasion: Optional[str] = Field("casual", description="casual, smart casual, work/school, formal, athletic")
-    preferred_category: Optional[str] = None
-    preferred_color: Optional[str] = None
 
 class OutfitFeedbackSchema(BaseModel):
     # CLAUDE.md section 6: {action: "accept" | "reject" | "worn"}.

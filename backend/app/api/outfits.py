@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from app.services.weather_service import WeatherError, get_current_weather, resolve_location
 from app.models.base import db
 from app.models.item import Item
-from app.models.outfit import ACTION_TO_STATUS, Outfit, OutfitFeedback, OutfitItem, slot_for_category
+from app.models.outfit import ACTION_TO_STATUS, Outfit, OutfitFeedback, OutfitItem
 from app.models.capsule import Capsule
 from app.core.middleware import jwt_required, validate_request, audit_log
 from app.schemas.outfit import OutfitGenerateSchema, OutfitFeedbackSchema, OutfitFavoriteSchema, CapsuleGenerateSchema
@@ -26,8 +26,8 @@ def build_items_lookup(item_ids, user_id):
 @validate_request(OutfitGenerateSchema)
 def generate_outfit(validated_data: OutfitGenerateSchema):
     """
-    AI Outfit Generation / Roulette engine.
-    Analyzes user's digital wardrobe, weather context, color theory, and past feedback.
+    Outfit roulette (CLAUDE.md section 8): weather filter -> pgvector candidates
+    -> color / weather / preference score -> best combination with its breakdown.
     """
     # Weather comes from the hub's weather service, never from the client.
     try:
@@ -40,8 +40,6 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
         user_id=g.user_id,
         weather=weather_dict,
         occasion=validated_data.occasion or "casual",
-        preferred_category=validated_data.preferred_category,
-        preferred_color=validated_data.preferred_color
     )
 
     if not result:
@@ -52,24 +50,24 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
             }
         }), 400
 
-    pieces = Item.query.filter(Item.id.in_(result.get("item_ids", [])), Item.user_id == g.user_id).all()
     outfit = Outfit(
         user_id=g.user_id,
-        name=result.get("name", "Generated Outfit"),
+        name=result["name"],
         weather_context=weather_dict,
-        occasion=result.get("occasion", "casual"),
+        occasion=result["occasion"],
         status="generated",
+        score=result["score"],
     )
-    for piece in pieces:
-        outfit.pieces.append(OutfitItem(item_id=piece.id, slot=slot_for_category(piece.category)))
+    for item, slot in result["pieces"]:
+        outfit.pieces.append(OutfitItem(item_id=item.id, slot=slot))
     db.session.add(outfit)
     db.session.commit()
 
-    audit_log("outfit_generated", g.user_id, {"outfit_id": outfit.id, "metrics": result.get("metrics")})
+    audit_log("outfit_generated", g.user_id, {"outfit_id": outfit.id, "metrics": result["metrics"]})
 
     items_lookup = build_items_lookup(outfit.item_ids, g.user_id)
     outfit_dict = outfit.to_dict(items_lookup=items_lookup)
-    outfit_dict["metrics"] = result.get("metrics", {})
+    outfit_dict["metrics"] = result["metrics"]
 
     return jsonify({
         "message": "Outfit generated successfully.",
