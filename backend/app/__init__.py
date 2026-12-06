@@ -6,6 +6,7 @@ from app.config import Config, DEV_ONLY_SECRET_PREFIX
 from app.models.base import db
 from app.core.middleware import register_error_handlers
 from app.services.s3_service import storage_service
+from app.services.cache import cache
 
 def _add_missing_columns(conn, logger):
     """
@@ -68,6 +69,7 @@ def create_app(config_class=Config):
     # 2. Initialize Extensions
     db.init_app(app)
     storage_service.init_app(app)
+    cache.init_app(app)
     register_error_handlers(app)
 
     # 3. Register API Blueprints

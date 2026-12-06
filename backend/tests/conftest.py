@@ -69,3 +69,59 @@ def make_auth_headers(app):
 def auth_headers(make_auth_headers):
     """Bearer headers for the default test user."""
     return make_auth_headers()
+
+
+# ---------------------------------------------------------------------------
+# Weather providers are stubbed for every test: no test touches the network.
+# ---------------------------------------------------------------------------
+
+class FakeHTTPResponse:
+    def __init__(self, status_code=200, payload=None):
+        self.status_code = status_code
+        self._payload = payload if payload is not None else {}
+
+    def json(self):
+        if isinstance(self._payload, Exception):
+            raise self._payload
+        return self._payload
+
+
+def open_meteo_payload(temperature=24.3, weather_code=0, precipitation=0.0, wind=9.84):
+    return {"current": {
+        "time": "2026-12-06T11:00", "temperature_2m": temperature, "weather_code": weather_code,
+        "precipitation": precipitation, "wind_speed_10m": wind,
+    }}
+
+
+class WeatherStub:
+    """Controls the fake providers. Set `.forecast` / `.geocode` to a
+    FakeHTTPResponse or an exception; `.calls` records (url, params)."""
+
+    def __init__(self):
+        self.forecast = FakeHTTPResponse(200, open_meteo_payload())
+        self.geocode = FakeHTTPResponse(200, {"results": []})
+        self.calls = []
+
+    def forecast_calls(self):
+        return [c for c in self.calls if "geocoding" not in c[0]]
+
+    def __call__(self, url, params=None, timeout=None, **kwargs):
+        assert timeout == 5, "provider calls must use the 5 s timeout"
+        self.calls.append((url, params or {}))
+        resp = self.geocode if "geocoding" in url else self.forecast
+        if isinstance(resp, Exception):
+            raise resp
+        return resp
+
+
+@pytest.fixture(autouse=True)
+def weather_stub(monkeypatch):
+    from app.services import weather_service
+
+    stub = WeatherStub()
+    monkeypatch.setattr(weather_service.requests, "get", stub)
+    return stub
+
+
+CEBU_LOCATION = {"name": "Cebu City", "country": "Philippines", "admin1": "Central Visayas",
+                 "latitude": 10.31672, "longitude": 123.89071}
