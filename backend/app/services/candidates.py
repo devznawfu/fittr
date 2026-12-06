@@ -13,7 +13,7 @@ from sqlalchemy import text
 from app.models.base import db
 from app.models.item import Item
 from app.models.preference import UserPreferenceVector
-from app.services.vectors import cosine, l2_normalize, weighted_mean
+from app.services.vectors import cosine, embedding_space, l2_normalize, preferred_space, weighted_mean
 
 logger = logging.getLogger("fittr.candidates")
 
@@ -21,16 +21,19 @@ K_PER_SLOT = 8
 _iterative_scan_supported: Optional[bool] = None
 
 
-def resolve_preference_vector(user_id: str, items: Sequence[Item]) -> Tuple[Optional[List[float]], bool]:
+def resolve_preference_vector(user_id: str, items: Sequence[Item]) -> Tuple[Optional[List[float]], bool, str]:
     """The stored taste vector, else (cold start) the mean of the user's item
-    embeddings. Returns (vector or None, cold_start)."""
+    embeddings in one vector space (the model space if the user has any).
+    Returns (vector or None, cold_start, space)."""
     row = db.session.get(UserPreferenceVector, user_id)
     if row is not None and row.vector:
         vec = l2_normalize(row.vector)
         if vec:
-            return vec, False
-    mean = weighted_mean((1.0, it.embedding) for it in items if it.embedding)
-    return (l2_normalize(mean) if mean else None), True
+            return vec, False, embedding_space(row.cv_backend)
+    space = preferred_space(it.cv_backend for it in items if it.embedding)
+    mean = weighted_mean((1.0, it.embedding) for it in items
+                         if it.embedding and embedding_space(it.cv_backend) == space)
+    return (l2_normalize(mean) if mean else None), True, space
 
 
 def _style_match(item: Item, style: Optional[str]) -> bool:
@@ -96,12 +99,16 @@ def _python_distances(items: Sequence[Item], preference: List[float], k: int) ->
 
 
 def top_k_for_slot(user_id: str, items: Sequence[Item], preference: Optional[List[float]],
-                   style: Optional[str] = None, k: int = K_PER_SLOT) -> List[Item]:
+                   style: Optional[str] = None, k: int = K_PER_SLOT, space: Optional[str] = None) -> List[Item]:
     """The k items (already weather-filtered, one slot) closest to the preference
-    vector. Ties go to the onboarding style. Items without an embedding yet fill
-    any places left, style match then newest first."""
-    with_emb = [it for it in items if it.embedding]
-    without = [it for it in items if not it.embedding]
+    vector. Ties go to the onboarding style. Items without a comparable embedding
+    (none yet, or one from another vector space) fill any places left, style
+    match then newest first."""
+    def comparable(it: Item) -> bool:
+        return bool(it.embedding) and (space is None or embedding_space(it.cv_backend) == space)
+
+    with_emb = [it for it in items if comparable(it)]
+    without = [it for it in items if not comparable(it)]
 
     def fallback_key(it: Item):
         return (not _style_match(it, style), -_timestamp(it))

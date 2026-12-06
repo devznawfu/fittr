@@ -165,7 +165,7 @@ export default function OnboardingPage() {
                 What is your core style aesthetic?
               </h2>
               <p className="text-xs text-[#3B322C]/60 mt-1">
-                This primes the OpenFashionCLIP recommendation engine to weight your closet pairings.
+                The outfit engine uses this to break ties between equally good pairings.
               </p>
             </div>
 

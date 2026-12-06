@@ -1,223 +1,125 @@
+"""Garment ingestion, Transform + Load stages (CLAUDE.md sections 7.3 and 9).
+
+Runs in the Celery worker (or the local pool). Real models: SAM2 cut-out,
+k-means colors, OpenFashionCLIP zero-shot tags + embedding, weather lookup.
+When CV_BACKEND=auto and the models can't run, the labelled heuristic stand-in
+does the job instead, and the item says so (cv_backend, needs_review, the job's
+step text). See openspec/changes/real-cv-models/design.md."""
 import io
-import math
-import random
 import logging
-from typing import Tuple, List, Optional
-from PIL import Image, ImageOps, ImageFilter
-from app.tasks.celery_app import celery_app
+from dataclasses import dataclass, field
+from typing import Callable, List, Optional, Tuple
+
+from PIL import Image
+
+from app.cv import backend as cv_backend
+from app.cv import heuristic
+from app.cv.classify import Classification
+from app.cv.color import dominant_colors, nearest_palette_name
+from app.cv.segment import (clean_mask, coarse_foreground, cutout_png, load_rgb, mask_is_reliable, masked_pixels,
+                            on_white, prompt_box)
+from app.cv.weather_lookup import weather_suitability_for
 from app.services.s3_service import storage_service
+from app.tasks.celery_app import celery_app
 from app.tasks.dispatch import dispatch, local_thread_pool  # noqa: F401 (pool re-exported)
 
 logger = logging.getLogger("fittr.cv")
 
-# Canonical Fashion Palette definitions
-PALETTE_MAP = {
-    "black": (25, 25, 25),
-    "white": (245, 245, 245),
-    "gray": (128, 128, 128),
-    "navy": (20, 30, 65),
-    "beige": (225, 215, 195),
-    "terracotta": (226, 125, 96),   # #E27D60 brand color
-    "sage": (133, 163, 137),         # #85A389 brand color
-    "olive": (95, 115, 80),
-    "brown": (105, 65, 45),
-    "blue": (50, 100, 180),
-    "red": (180, 40, 40),
-    "cream": (249, 246, 240),        # #F9F6F0 brand color
-    "rust": (180, 75, 45),
-}
+Progress = Callable[[int, str], None]
 
-def color_distance(c1: Tuple[int, int, int], c2: Tuple[int, int, int]) -> float:
-    return math.sqrt((c1[0] - c2[0])**2 + (c1[1] - c2[1])**2 + (c1[2] - c2[2])**2)
 
-def map_rgb_to_fashion_color(rgb: Tuple[int, int, int]) -> str:
-    best_name = "neutral"
-    min_dist = float("inf")
-    for name, palette_rgb in PALETTE_MAP.items():
-        dist = color_distance(rgb, palette_rgb)
-        if dist < min_dist:
-            min_dist = dist
-            best_name = name
-    return best_name
+@dataclass
+class Analysis:
+    backend: str
+    processed_png: bytes
+    color: str
+    secondary_color: str
+    classification: Classification
+    embedding: List[float]
+    needs_review: bool
+    device: Optional[str] = None
+    notes: List[str] = field(default_factory=list)
 
-def segment_garment_image(image_bytes: bytes) -> Tuple[bytes, Tuple[int, int, int], Tuple[int, int, int]]:
-    """
-    Garment Segmentation:
-    Removes background and extracts clean transparent garment cut-out,
-    centers it on canvas, and extracts dominant/secondary colors.
-    """
-    img = Image.open(io.BytesIO(image_bytes)).convert("RGBA")
-    w, h = img.size
 
-    # Background color estimation from the corners
-    corners = [
-        img.getpixel((0, 0)),
-        img.getpixel((w - 1, 0)),
-        img.getpixel((0, h - 1)),
-        img.getpixel((w - 1, h - 1))
-    ]
-    bg_r = sum(c[0] for c in corners) // 4
-    bg_g = sum(c[1] for c in corners) // 4
-    bg_b = sum(c[2] for c in corners) // 4
-    bg_color = (bg_r, bg_g, bg_b)
+def _colors(rgb, mask) -> Tuple[str, str]:
+    dominant, secondary = dominant_colors(masked_pixels(rgb, mask))
+    return nearest_palette_name(dominant), nearest_palette_name(secondary)
 
-    # Fast background mask using Euclidean color thresholding & alpha falloff
-    pixels = img.load()
-    non_bg_pixels = []
-    threshold = 36.0
 
-    for y in range(h):
-        for x in range(w):
-            r, g, b, a = pixels[x, y]
-            dist = color_distance((r, g, b), bg_color)
-            if dist < threshold:
-                # Background pixel -> transparent
-                pixels[x, y] = (r, g, b, 0)
-            else:
-                # Garment pixel -> enhance alpha edge
-                alpha = min(255, int((dist / threshold) * 255))
-                pixels[x, y] = (r, g, b, alpha)
-                if alpha > 180:
-                    non_bg_pixels.append((r, g, b))
+def analyse_with_models(models, raw_bytes: bytes, hint: Optional[str], progress: Progress) -> Analysis:
+    rgb = load_rgb(raw_bytes)
+    notes = []
 
-    # Calculate dominant colors from non-background pixels
-    if non_bg_pixels:
-        # Sample non-background pixels
-        sample = random.sample(non_bg_pixels, min(len(non_bg_pixels), 500))
-        # Find dominant average
-        avg_r = sum(p[0] for p in sample) // len(sample)
-        avg_g = sum(p[1] for p in sample) // len(sample)
-        avg_b = sum(p[2] for p in sample) // len(sample)
-        dominant_rgb = (avg_r, avg_g, avg_b)
+    progress(40, "Cutting out the garment (SAM2)")
+    mask = clean_mask(models.segment(rgb, prompt_box(rgb)))
+    if not mask_is_reliable(mask):
+        notes.append("SAM2 mask unreliable; used the plain-background mask")
+        mask = coarse_foreground(rgb)
+        if not mask_is_reliable(mask):
+            mask[:] = True
+    processed = cutout_png(rgb, mask)
 
-        # Secondary color
-        distant_samples = sorted(sample, key=lambda p: color_distance(p, dominant_rgb), reverse=True)
-        sec_sample = distant_samples[:max(1, len(distant_samples) // 5)]
-        sec_r = sum(p[0] for p in sec_sample) // len(sec_sample)
-        sec_g = sum(p[1] for p in sec_sample) // len(sec_sample)
-        sec_b = sum(p[2] for p in sec_sample) // len(sec_sample)
-        secondary_rgb = (sec_r, sec_g, sec_b)
-    else:
-        dominant_rgb = (120, 120, 120)
-        secondary_rgb = (200, 200, 200)
+    progress(60, "Extracting colors (k-means on the garment pixels)")
+    color, secondary = _colors(rgb, mask)
 
-    # Soften alpha edges
-    alpha_channel = img.split()[3]
-    alpha_blurred = alpha_channel.filter(ImageFilter.GaussianBlur(radius=0.8))
-    img.putalpha(alpha_blurred)
+    progress(80, "Classifying and embedding (OpenFashionCLIP zero-shot)")
+    embedding = models.embed(on_white(rgb, mask))
+    result = models.classify(embedding, hint)
 
-    # Auto-crop transparent boundaries with gentle 20px padding
-    bbox = img.getbbox()
-    if bbox:
-        crop_box = (
-            max(0, bbox[0] - 15),
-            max(0, bbox[1] - 15),
-            min(w, bbox[2] + 15),
-            min(h, bbox[3] + 15)
-        )
-        img = img.crop(crop_box)
+    return Analysis(
+        backend=cv_backend.MODELS, processed_png=processed, color=color, secondary_color=secondary,
+        classification=result, embedding=[round(float(x), 6) for x in embedding],
+        needs_review=result.needs_review or bool(notes), device=getattr(models, "device", None), notes=notes,
+    )
 
-    output = io.BytesIO()
-    img.save(output, format="PNG", optimize=True)
-    return output.getvalue(), dominant_rgb, secondary_rgb
 
-def generate_garment_embedding(
-    image_bytes: bytes,
-    category: str,
-    color: str,
-    dominant_rgb: Tuple[int, int, int]
-) -> List[float]:
-    """
-    Generates 512-dimensional normalized OpenFashionCLIP representation.
-    Combines visual texture, color space projection, and category latent spaces.
-    """
-    # Deterministic seed based on features
-    dim = 512
-    vec = [0.0] * dim
+def analyse_with_heuristic(raw_bytes: bytes, hint: Optional[str], progress: Progress,
+                           reason: Optional[str] = None) -> Analysis:
+    rgb = load_rgb(raw_bytes)
+    progress(40, "Removing background (heuristic stand-in, not SAM2)")
+    mask = coarse_foreground(rgb)
+    if not mask_is_reliable(mask):
+        mask[:] = True
+    processed = cutout_png(rgb, mask)
 
-    # 1. Color projection in first 64 dimensions
-    r_norm = dominant_rgb[0] / 255.0
-    g_norm = dominant_rgb[1] / 255.0
-    b_norm = dominant_rgb[2] / 255.0
-    for i in range(64):
-        phase = i * 0.1
-        vec[i] = (r_norm * math.sin(phase) + g_norm * math.cos(phase) + b_norm * math.sin(phase * 1.5))
+    progress(60, "Extracting colors (k-means on the garment pixels)")
+    dominant_rgb, _ = dominant_colors(masked_pixels(rgb, mask))
+    color, secondary = _colors(rgb, mask)
 
-    # 2. Category projection in dimensions 64..192
-    cat_offsets = {
-        "upperwear": 1.2,
-        "lowerwear": 2.4,
-        "footwear": 3.6,
-        "outerwear": 4.8,
-        "accessories": 6.0
-    }
-    offset = cat_offsets.get(category, 1.0)
-    for i in range(64, 192):
-        vec[i] = math.sin((i - 64) * 0.2 + offset) * 0.8
+    progress(80, "Tagging by shape (heuristic stand-in, not OpenFashionCLIP)")
+    with Image.open(io.BytesIO(processed)) as img:
+        w, h = img.size
+    result = heuristic.classify_by_shape(w, h, color, hint)
+    embedding = heuristic.pseudo_embedding(processed, result.category, dominant_rgb)
 
-    # 3. Image spatial moments in dimensions 192..512
+    return Analysis(
+        backend=cv_backend.HEURISTIC, processed_png=processed, color=color, secondary_color=secondary,
+        classification=result, embedding=embedding, needs_review=True,
+        notes=[f"stand-in used: {reason}"] if reason else [],
+    )
+
+
+def analyse(raw_bytes: bytes, hint: Optional[str], config, progress: Progress) -> Analysis:
+    """Pick the backend and run it. auto: a model error re-runs this job on the
+    stand-in. models: errors propagate (the job fails, the raw image is kept)."""
+    mode = cv_backend.configured_mode(config)
+    models = cv_backend.get_models(config)  # raises CVUnavailable in `models` mode
+    if models is None:
+        return analyse_with_heuristic(raw_bytes, hint, progress, reason=cv_backend.status(config).get("reason"))
     try:
-        thumb = Image.open(io.BytesIO(image_bytes)).convert("L").resize((32, 32))
-        raw_pixels = list(thumb.getdata())
-        for idx, i in enumerate(range(192, dim)):
-            p = raw_pixels[idx % len(raw_pixels)] / 255.0
-            vec[i] = (p - 0.5) * 1.2
-    except Exception:
-        for i in range(192, dim):
-            vec[i] = random.uniform(-0.3, 0.3)
+        return analyse_with_models(models, raw_bytes, hint, progress)
+    except Exception as exc:
+        if mode == "models":
+            raise
+        logger.error(f"CV models failed on this image ({exc}); using the heuristic stand-in.", exc_info=True)
+        return analyse_with_heuristic(raw_bytes, hint, progress, reason=f"model error: {exc}")
 
-    # Normalize to unit sphere (L2 norm = 1.0)
-    norm = math.sqrt(sum(x * x for x in vec))
-    if norm > 0:
-        vec = [round(x / norm, 6) for x in vec]
-
-    return vec
-
-def classify_garment(w: int, h: int, color_name: str) -> Tuple[str, str, List[str], bool]:
-    """
-    Classifies category, subcategory, style tags, and confidence based on aspect ratio & visual profile.
-    Returns: (category, subcategory, style_tags, needs_review)
-    """
-    aspect = h / float(max(1, w))
-    needs_review = False
-
-    if aspect > 1.35:
-        category = "lowerwear"
-        subcategory = "trousers" if color_name in ("black", "navy", "gray", "beige") else "jeans"
-        style_tags = ["casual", "daily", "versatile"]
-        if aspect > 1.8:
-            needs_review = True
-    elif aspect < 0.85:
-        if aspect < 0.65:
-            category = "accessories"
-            subcategory = "belt / eyewear"
-            style_tags = ["minimalist", "accessory"]
-            needs_review = True
-        else:
-            category = "footwear"
-            subcategory = "sneakers" if color_name in ("white", "black") else "shoes"
-            style_tags = ["everyday", "footwear"]
-    else:
-        # Near square
-        if color_name in ("navy", "olive", "black") and aspect > 1.05:
-            category = "outerwear"
-            subcategory = "jacket"
-            style_tags = ["outerwear", "layering", "autumn"]
-        else:
-            category = "upperwear"
-            subcategory = "t-shirt" if color_name in ("white", "gray", "black") else "shirt"
-            style_tags = ["minimalist", "clean", "casual"]
-
-    return category, subcategory, style_tags, needs_review
 
 def execute_cv_pipeline(job_id: str, item_id: str, app=None):
-    """
-    Core CV execution pipeline:
-    Downloads image, segments background (SAM2), extracts color, embeds (OpenFashionCLIP),
-    and updates item + job record.
-    """
+    from flask import current_app
+
     from app.models.base import db
-    from app.models.item import Item
+    from app.models.item import VALID_CATEGORIES, Item
     from app.models.job import AsyncJob
 
     def run_with_db():
@@ -227,62 +129,43 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
             logger.error(f"CV job {job_id} or item {item_id} not found.")
             return
 
-        try:
-            # Step 1: Downloading raw image
-            job.status = "processing"
-            job.progress = 15
-            job.current_step = "Downloading raw image"
+        def progress(pct: int, step: str) -> None:
+            job.progress = pct
+            job.current_step = step
             db.session.commit()
 
+        try:
+            job.status = "processing"
+            progress(15, "Downloading raw image")
             raw_bytes = storage_service.get_file_bytes(item.raw_image_key)
             if not raw_bytes:
                 raise ValueError(f"Raw image {item.raw_image_key} could not be retrieved from storage.")
 
-            # Step 2: SAM2 Segmentation
-            job.progress = 40
-            job.current_step = "Executing SAM2 Garment Segmentation"
-            db.session.commit()
+            hint = item.category if item.category in VALID_CATEGORIES else None
+            result = analyse(raw_bytes, hint, current_app.config, progress)
+            tags = result.classification
 
-            processed_bytes, dominant_rgb, secondary_rgb = segment_garment_image(raw_bytes)
             processed_key = f"processed/{item.user_id}/{item.id}.png"
-            storage_service.upload_file(processed_bytes, processed_key, content_type="image/png")
+            storage_service.upload_file(result.processed_png, processed_key, content_type="image/png")
             item.processed_image_key = processed_key
 
-            # Step 3: Color Palette Extraction
-            job.progress = 65
-            job.current_step = "Extracting color palette and dominant tones"
-            db.session.commit()
-
-            dominant_name = map_rgb_to_fashion_color(dominant_rgb)
-            secondary_name = map_rgb_to_fashion_color(secondary_rgb)
             if not item.color or item.color == "auto":
-                item.color = dominant_name
-            item.secondary_color = secondary_name
-
-            # Step 4: OpenFashionCLIP Embedding & Classification
-            job.progress = 85
-            job.current_step = "Generating OpenFashionCLIP embeddings & style tags"
-            db.session.commit()
-
-            with Image.open(io.BytesIO(processed_bytes)) as img:
-                w, h = img.size
-            cat, subcat, tags, review_needed = classify_garment(w, h, dominant_name)
-
-            if not item.category or item.category == "auto":
-                item.category = cat
+                item.color = result.color
+            item.secondary_color = result.secondary_color
+            if hint is None:
+                item.category = tags.category
             if not item.subcategory:
-                item.subcategory = subcat
+                item.subcategory = tags.subcategory
             if not item.style_tags:
-                item.style_tags = tags
-            item.needs_review = review_needed or item.needs_review
+                item.style_tags = tags.style_tags
+            item.weather_suitability = weather_suitability_for(item.category, item.subcategory)
+            item.embedding = result.embedding
+            item.cv_backend = result.backend
+            item.needs_review = bool(result.needs_review or item.needs_review)
 
-            # Generate 512-dim embedding
-            embedding = generate_garment_embedding(processed_bytes, item.category, item.color, dominant_rgb)
-            item.embedding = embedding
-
-            # Step 5: Completed
             job.progress = 100
-            job.current_step = "Garment analysis completed"
+            job.current_step = ("Garment analysis completed" if result.backend == cv_backend.MODELS
+                                else "Garment analysis completed (heuristic stand-in; please check the tags)")
             job.status = "completed"
             job.result_data = {
                 "category": item.category,
@@ -290,11 +173,16 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
                 "color": item.color,
                 "secondary_color": item.secondary_color,
                 "style_tags": item.style_tags,
+                "weather_suitability": item.weather_suitability,
                 "needs_review": item.needs_review,
-                "has_embedding": True
+                "has_embedding": True,
+                "cv_backend": result.backend,
+                "confidence": tags.confidence if result.backend == cv_backend.MODELS else None,
+                "device": result.device,
+                "notes": result.notes,
             }
             db.session.commit()
-            logger.info(f"CV pipeline completed successfully for item {item.id}")
+            logger.info(f"CV pipeline ({result.backend}) completed for item {item.id}")
 
         except Exception as e:
             logger.error(f"CV pipeline error for item {item_id}: {e}", exc_info=True)
@@ -315,12 +203,14 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
     else:
         run_with_db()
 
+
 @celery_app.task(name="app.tasks.cv_pipeline.process_garment_task", bind=True)
 def process_garment_task(self, job_id: str, item_id: str):
     """Celery task entry point."""
     from app import create_app
     app = create_app()
     execute_cv_pipeline(job_id, item_id, app)
+
 
 def dispatch_cv_pipeline(job_id: str, item_id: str, app=None):
     """Queue the CV pipeline (Celery), or run it in the local pool / inline under tests."""

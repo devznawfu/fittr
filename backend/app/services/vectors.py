@@ -3,6 +3,21 @@ import math
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 
+MODEL_SPACE = "sam2+openfashionclip"
+STAND_IN_SPACE = "heuristic"
+
+
+def embedding_space(cv_backend: Optional[str]) -> str:
+    """The vector space an embedding lives in. Rows from before Phase 4 have no
+    backend recorded and were embedded by the stand-in."""
+    return cv_backend or STAND_IN_SPACE
+
+
+def preferred_space(backends: Iterable[Optional[str]]) -> str:
+    """The model space if any embedding is in it, else the stand-in space."""
+    return MODEL_SPACE if any(embedding_space(b) == MODEL_SPACE for b in backends) else STAND_IN_SPACE
+
+
 def l2_normalize(vec: Sequence[float]) -> Optional[List[float]]:
     norm = math.sqrt(sum(x * x for x in vec))
     if norm == 0:

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Any, List
+from typing import Any, List, Optional
 
 from sqlalchemy import DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
@@ -18,6 +18,8 @@ class UserPreferenceVector(db.Model):
 
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     vector: Mapped[List[float]] = mapped_column(EmbeddingVector(512), nullable=False)
+    # The embedding space the vector lives in (same values as items.cv_backend).
+    cv_backend: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     def __init__(self, **kwargs: Any) -> None:

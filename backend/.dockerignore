@@ -8,3 +8,5 @@ uploads/
 *.db-shm
 *.db-journal
 .env
+# CV model weights (~2 GB): bind-mounted at /app/cv_weights, never baked in
+cv_weights/

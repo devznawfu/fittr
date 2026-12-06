@@ -1,0 +1,69 @@
+"""Flask CLI commands for the CV models (openspec/changes/real-cv-models).
+
+    flask --app run cv-download            download SAM2 + OpenFashionCLIP weights
+    flask --app run cv-status              which backend uploads will use, and why
+    flask --app run cv-wipe-items [--yes]  delete garments tagged by the stand-in
+"""
+import json
+from pathlib import Path
+
+import click
+from flask import current_app
+
+
+def register_cli(app):
+    @app.cli.command("cv-download")
+    def cv_download():
+        """Download the SAM2-tiny and OpenFashionCLIP weights into CV_MODEL_DIR."""
+        from app.cv.models import download_weights
+        download_weights(Path(current_app.config["CV_MODEL_DIR"]), log=click.echo)
+
+    @app.cli.command("cv-status")
+    @click.option("--load", is_flag=True, help="Actually load the models (slower, proves they work).")
+    def cv_status(load):
+        """Print the active CV backend and the reason."""
+        from app.cv import backend
+        if load:
+            backend.warm_up(current_app.config)
+        click.echo(json.dumps(backend.status(current_app.config), indent=2, default=str))
+
+    @app.cli.command("cv-wipe-items")
+    @click.option("--yes", is_flag=True, help="Really delete (without it, only count).")
+    def cv_wipe_items(yes):
+        """Delete every garment tagged by the heuristic stand-in (all users), with
+        its images, outfit pieces and jobs; outfits left empty go too. Taste
+        vectors are rebuilt. Garments tagged by the real models are kept."""
+        from sqlalchemy import or_
+
+        from app.cv.backend import HEURISTIC
+        from app.models.base import db
+        from app.models.item import Item
+        from app.models.job import AsyncJob
+        from app.models.outfit import Outfit, OutfitFeedback, OutfitItem
+        from app.services.s3_service import storage_service
+        from app.tasks.preference import recompute_preference_vector
+
+        items = Item.query.filter(or_(Item.cv_backend.is_(None), Item.cv_backend == HEURISTIC)).all()
+        users = sorted({it.user_id for it in items})
+        click.echo(f"{len(items)} stand-in garment(s) across {len(users)} user(s).")
+        if not yes:
+            click.echo("Dry run: nothing deleted. Re-run with --yes to delete them.")
+            return
+
+        ids = [it.id for it in items]
+        for it in items:
+            for key in (it.raw_image_key, it.processed_image_key):
+                if key:
+                    storage_service.delete_file(key)
+        if ids:
+            OutfitItem.query.filter(OutfitItem.item_id.in_(ids)).delete(synchronize_session=False)
+            AsyncJob.query.filter(AsyncJob.item_id.in_(ids)).delete(synchronize_session=False)
+            Item.query.filter(Item.id.in_(ids)).delete(synchronize_session=False)
+        empty = [o.id for o in Outfit.query.filter(~Outfit.pieces.any()).all()]
+        if empty:
+            OutfitFeedback.query.filter(OutfitFeedback.outfit_id.in_(empty)).delete(synchronize_session=False)
+            Outfit.query.filter(Outfit.id.in_(empty)).delete(synchronize_session=False)
+        db.session.commit()
+        for user_id in users:
+            recompute_preference_vector(user_id)
+        click.echo(f"Deleted {len(ids)} garment(s) and {len(empty)} empty outfit(s).")

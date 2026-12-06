@@ -311,7 +311,7 @@ export default function UnifiedAccountPage() {
                     <div>
                       <span className="font-semibold text-[#E27D60]">Permanently Delete Account</span>
                       <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                        Purges all uploaded garments, OpenFashionCLIP embeddings, and saved outfits.
+                        Purges all uploaded garments, their embeddings, and saved outfits.
                       </p>
                     </div>
                     <button

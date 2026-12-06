@@ -98,7 +98,7 @@ These were decided by the team. Treat them as fixed unless the team agrees to ch
 1. **Auth is Google-only.** No register, login, forgot-password or reset-password endpoints or screens, and no password column in use. `/account` lets the user revoke the Google connection, which deletes the account or forces re-auth. It must never leave a silently broken session.
 2. **CV auto-tagging is fully automatic.** Tags are committed with no review gate. Low-confidence results get `needs_review = true`, shown as a small dot on the wardrobe card. The user can correct tags any time with `PATCH /api/items/<id>`.
 3. **The recommendation engine must be real, not mocked.** It is a **rule-based re-ranker on top of pgvector similarity**: weather filter → pgvector candidate search → color-theory scoring → preference-vector re-rank (Section 8). A trained ML ranking model is **out of scope**. To "improve" the engine, add more detailed color-theory and weighting rules, not a training pipeline.
-4. **CV models:** SAM2 (segmentation) and OpenFashionCLIP (512-dimension embedding + zero-shot classification) run in the Celery worker. Until they are actually wired in, the README, the UI and the defense must **not** claim they are running. Say "heuristic stand-in" instead (see COLLABORATORS.md).
+4. **CV models:** SAM2 (segmentation; `facebook/sam2.1-hiera-tiny` via Hugging Face `transformers`, box-prompted) and OpenFashionCLIP (512-dimension embedding + zero-shot classification; open_clip ViT-B-32 with the aimagelab weights, CC BY-NC 4.0) run in the Celery worker, on CUDA if available, else CPU (Phase 4). `CV_BACKEND=auto` (default) falls back to a **labelled heuristic stand-in** when the models can't run: such items get `cv_backend = "heuristic"` and `needs_review = true`, and the job says "heuristic stand-in". Never claim the models ran on an item they didn't tag: `GET /api/health` → `cv` says which backend is active and why. Design: `openspec/changes/real-cv-models/`.
 5. **Design direction: "Thrift Zine"** (chosen 2026-12-06; replaces the earlier earthy minimalist direction). A 90s photocopied-zine look with lots of texture, plus a **head-to-toe outfit visualizer**.
    - **Colors:** paper `#EEE6D3` base, light paper `#F7F2E6`, card `#FFFDF7`, ink `#1C1A17` text, muted ink `#5E574D`. Tomato `#D9432B` for fills, large type and stamps only. Buttons with white text use `#C23A24` (5.3:1). Small tomato text uses `#A8321E`. Accents: mustard `#E8B53A`, cobalt `#2747C9`. Guide-pass green `#8FE3A1` is for the capture camera only.
    - **Type:** Anton (display, all caps), Space Mono (UI and body), Instrument Serif italic (captions and notes).
@@ -155,12 +155,12 @@ Current tables are marked ✅. Tables still to build are marked 🔲.
 | Table | Key columns | Status |
 |---|---|---|
 | `users` | `id`, `google_id` (unique), `email` (unique), `name`, `avatar_url`, `body_type`, `style_preference`, `sizes` (JSON), `onboarding_completed`, `home_location` (JSON: saved weather city `{name, country, admin1, latitude, longitude}`) | ✅ (`password_hash` removed, Phase 1; `home_location` added, Phase 2) |
-| `items` | `id`, `user_id`, `name`, `category` ∈ {upperwear, lowerwear, footwear, outerwear, accessories}, `subcategory`, `color`, `secondary_color`, `style_tags`, `season`, `weather_suitability` {min_temp, max_temp, rain_safe}, `raw_image_key`, `processed_image_key`, `embedding` vector(512), `needs_review`, `status` ∈ {processing, ready, failed}, `wear_count`, `last_worn_at` | ✅ (add `status`) |
+| `items` | `id`, `user_id`, `name`, `category` ∈ {upperwear, lowerwear, footwear, outerwear, accessories}, `subcategory`, `color`, `secondary_color`, `style_tags`, `season`, `weather_suitability` {min_temp, max_temp, rain_safe}, `raw_image_key`, `processed_image_key`, `embedding` vector(512), `needs_review`, `cv_backend` ∈ {sam2+openfashionclip, heuristic} (NULL = heuristic), `status` ∈ {processing, ready, failed}, `wear_count`, `last_worn_at` | ✅ (add `status`; `cv_backend` added, Phase 4) |
 | `async_jobs` | `id`, `user_id`, `item_id`, `status` ∈ {queued, processing, completed, failed}, `progress`, `current_step`, `error_message` | ✅ |
 | `outfits` | `id`, `user_id`, `score`, `weather_context` (JSON), `occasion`, `status`, `is_favorite`, `created_at` | ✅ (`score` added, Phase 3) |
 | `outfit_items` | `outfit_id`, `item_id`, `slot` ∈ {top, bottom, footwear, outerwear, accessory} | ✅ replaced the `outfits.item_ids` JSON list (Phase 3; old rows copied on startup) |
 | `outfit_feedback` | `id`, `outfit_id`, `user_id`, `action` ∈ {accept, reject, worn}, `created_at` | ✅ an append-only log, unique per (`outfit_id`, `action`); `outfits.status` keeps only the latest |
-| `user_preference_vector` | `user_id` (PK), `vector` vector(512), `updated_at` | ✅ (no row = cold start) |
+| `user_preference_vector` | `user_id` (PK), `vector` vector(512), `cv_backend` (the vector space it lives in), `updated_at` | ✅ (no row = cold start). Vectors from different backends are never compared: other-space items rank after comparable ones and score a neutral 0.5 similarity |
 | `capsules` | multi-day packing plans | ✅ (extra feature, not part of the core defense) |
 
 **Ownership rule (IDOR):** every query on `items`, `outfits`, `async_jobs` and `capsules` filters by **both** `id` **and** `user_id = g.user_id`. A valid JWT alone is never enough.
@@ -256,12 +256,14 @@ Data mapping is **a specification linking source fields to target fields, writte
 
 | Source (worker output) | Target field | Rule | Type |
 |---|---|---|---|
-| SAM2 mask + raw image | `processed_image_key` | Apply the mask, crop, save a transparent PNG to `processed/<user>/<item>.png` | structural |
-| Dominant RGB (k-means on masked pixels) | `color` / `secondary_color` | Nearest named color in the fashion palette (lookup) | value |
-| OpenFashionCLIP zero-shot label | `category`, `subcategory` | Translate the label to the fixed category set | value |
-| OpenFashionCLIP top-1 confidence | `needs_review` | `true` if confidence < 0.55 | value |
+| SAM2 mask + raw image | `processed_image_key` | Box prompt from the plain-background estimate; keep the mask with the best predicted IoU; clean it (close gaps, fill enclosed holes, drop specks); apply, crop, save a transparent PNG to `processed/<user>/<item>.png`. A mask under 5% or over 98% of the photo is unreliable: use the plain-background mask and set `needs_review` | structural |
+| Dominant RGB (k-means, k = 3, on masked pixels) | `color` / `secondary_color` | Biggest / second-biggest cluster → nearest named color in the fashion palette (lookup) | value |
+| OpenFashionCLIP zero-shot label | `category`, `subcategory` | About 25 labels (`app/cv/classify.py`) → the category with the most probability mass, and the best label inside it. A category hint from the upload (or `capture_type`) fixes the category and limits the subcategory to it | value |
+| OpenFashionCLIP confidence (probability mass of the chosen category) | `needs_review` | `true` if confidence < 0.55 | value |
+| OpenFashionCLIP zero-shot vs the onboarding styles | `style_tags` | Top 2 of minimalist, casual, smart-casual, streetwear, classic, vintage | value |
 | OpenFashionCLIP image embedding | `embedding` | L2-normalize, store as vector(512) | value |
-| Category + subcategory | `weather_suitability` | Lookup table (e.g. outerwear: min 0 / max 18 °C) | value |
+| Category + subcategory | `weather_suitability` | Lookup table `app/cv/weather_lookup.py` (e.g. outerwear/jacket: min 0 / max 18 °C). Re-derived when a user corrects the category or subcategory | value |
+| Which backend ran | `cv_backend` | `sam2+openfashionclip` or `heuristic` | value |
 | Pipeline finished | `status` | `ready`, or `failed` + `async_jobs.error_message` | value |
 
 ---

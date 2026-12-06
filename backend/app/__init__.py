@@ -7,6 +7,7 @@ from app.models.base import db
 from app.core.middleware import register_error_handlers
 from app.services.s3_service import storage_service
 from app.services.cache import cache
+from app.cv.backend import status as cv_status, warm_up as cv_warm_up
 
 def _add_missing_columns(conn, logger):
     """
@@ -71,6 +72,8 @@ def create_app(config_class=Config):
     storage_service.init_app(app)
     cache.init_app(app)
     register_error_handlers(app)
+    from app.cli import register_cli
+    register_cli(app)
 
     # 3. Register API Blueprints
     from app.api.auth import auth_bp
@@ -94,7 +97,9 @@ def create_app(config_class=Config):
             "status": "healthy",
             "service": "fittr-api-gateway",
             "storage_mode": app.config.get("S3_STORAGE_MODE", "local"),
-            "database": "connected"
+            "database": "connected",
+            # Which CV backend uploads use, and why (check this before a demo).
+            "cv": cv_status(app.config),
         }), 200
 
     # 5. Database Schema Initialization & Concurrency Safeguards
@@ -145,6 +150,12 @@ def create_app(config_class=Config):
             from app.tasks.preference import recompute_preference_vector
             for migrated_user in migrated_users:
                 recompute_preference_vector(migrated_user)
+
+    # 6. Without Celery, uploads run in this process's thread pool: load the CV
+    # models now in the background so the first upload doesn't wait for them.
+    if app.config.get("CV_WARM_UP") and not app.config.get("TESTING") and not app.config.get("USE_CELERY"):
+        import threading
+        threading.Thread(target=cv_warm_up, args=(app.config,), name="cv-warm-up", daemon=True).start()
 
     return app
 
