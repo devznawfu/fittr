@@ -13,9 +13,9 @@ export default function CapsulePlannerPage() {
   const [days, setDays] = useState(3);
   const [occasion, setOccasion] = useState("casual");
   const [forecast, setForecast] = useState([
-    { day: 1, temperature: 22, condition: "Sunny", rain_probability: 0.0 },
-    { day: 2, temperature: 20, condition: "Pleasant", rain_probability: 0.1 },
-    { day: 3, temperature: 19, condition: "Partly Cloudy", rain_probability: 0.0 },
+    { day: 1, temperature: 22, condition: "Clear", is_raining: false },
+    { day: 2, temperature: 20, condition: "Clear", is_raining: false },
+    { day: 3, temperature: 19, condition: "Partly Cloudy", is_raining: false },
   ]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -33,8 +33,8 @@ export default function CapsulePlannerPage() {
           updated.push({
             day: d,
             temperature: 20,
-            condition: "Pleasant",
-            rain_probability: 0.0,
+            condition: "Clear",
+            is_raining: false,
           });
         }
       }
@@ -55,14 +55,15 @@ export default function CapsulePlannerPage() {
                 ...next[0],
                 temperature: Math.round(w.temperature),
                 condition: w.condition || "Clear",
-                rain_probability: w.rain_probability || 0.0,
+                is_raining: Boolean(w.is_raining),
               };
             }
             return next;
           });
         }
       } catch (err) {
-        // Silently use defaults
+        // No saved city / weather down: the trip forecast stays as editable
+        // inputs for the user to fill in. This is a planning form, not live weather.
       }
     }
     loadCurrentWeather();
@@ -196,7 +197,7 @@ export default function CapsulePlannerPage() {
                     <span>Day {fc.day}</span>
                     <span
                       className={`text-[10px] px-1.5 py-0.5 rounded ${
-                        fc.rain_probability > 0.3
+                        fc.is_raining
                           ? "bg-blue-100 text-blue-800"
                           : "bg-[#85A389]/15 text-[#85A389]"
                       }`}
@@ -222,19 +223,15 @@ export default function CapsulePlannerPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        updateForecastDay(
-                          idx,
-                          "rain_probability",
-                          fc.rain_probability > 0.3 ? 0.0 : 0.8
-                        )
+                        updateForecastDay(idx, "is_raining", !fc.is_raining)
                       }
                       className={`text-[10px] px-2 py-0.5 rounded transition-colors ${
-                        fc.rain_probability > 0.3
+                        fc.is_raining
                           ? "bg-blue-600 text-white font-semibold"
                           : "border border-[#3B322C]/15 text-[#3B322C]/60"
                       }`}
                     >
-                      {fc.rain_probability > 0.3 ? "Rainy" : "Dry"}
+                      {fc.is_raining ? "Rainy" : "Dry"}
                     </button>
                   </div>
                 </div>
