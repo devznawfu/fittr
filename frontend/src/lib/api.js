@@ -235,10 +235,10 @@ const FEEDBACK_ACTION = { accepted: "accept", rejected: "reject", worn: "worn" }
 export const outfitsApi = {
   // The server fetches the weather itself. Send device coordinates only when
   // the user has no saved city; otherwise the saved city is used.
-  generateOutfit: ({ occasion, preferred_color = null, lat, lon } = {}) =>
+  generateOutfit: ({ occasion, lat, lon } = {}) =>
     apiRequest("/api/outfits/generate", {
       method: "POST",
-      body: JSON.stringify({ occasion, preferred_color, lat, lon }),
+      body: JSON.stringify({ occasion, lat, lon }),
     }),
 
   getOutfit: (id) => apiRequest(`/api/outfits/${id}`),
