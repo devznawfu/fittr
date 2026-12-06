@@ -92,8 +92,10 @@ export async function apiRequest(endpoint, options = {}) {
 
   let response = await fetch(url, config);
 
-  // If 401 Unauthorized, attempt single-flight access token renewal
-  if (response.status === 401 && !endpoint.includes("/api/auth/refresh") && !endpoint.includes("/api/auth/login")) {
+  // If 401 Unauthorized, attempt single-flight access token renewal.
+  // Auth endpoints are excluded: a 401 from the Google callback means the
+  // sign-in itself failed, and refreshing would not help.
+  if (response.status === 401 && !endpoint.startsWith("/api/auth/")) {
     const refreshed = await tryRefreshToken();
     if (refreshed) {
       headers["Authorization"] = `Bearer ${getStoredAccessToken()}`;
@@ -149,20 +151,8 @@ async function tryRefreshToken() {
   return activeRefreshPromise;
 }
 
-// 1. Auth API
+// 1. Auth API (Google-only sign-in)
 export const authApi = {
-  register: (email, password, name) =>
-    apiRequest("/api/auth/register", {
-      method: "POST",
-      body: JSON.stringify({ email, password, name }),
-    }),
-
-  login: (email, password) =>
-    apiRequest("/api/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    }),
-
   logout: () =>
     apiRequest("/api/auth/logout", {
       method: "POST",
@@ -172,29 +162,14 @@ export const authApi = {
 
   getGoogleAuthUrl: () => apiRequest("/api/auth/google", { method: "GET" }),
 
-  handleGoogleCallback: (code, state, mockGoogle = false, email = "", name = "") => {
+  handleGoogleCallback: (code, state) => {
     const params = new URLSearchParams();
     if (code) params.set("code", code);
     if (state) params.set("state", state);
-    if (mockGoogle) params.set("mock_google", "true");
-    if (email) params.set("email", email);
-    if (name) params.set("name", name);
     return apiRequest(`/api/auth/google/callback?${params.toString()}`, {
       method: "GET",
     });
   },
-
-  forgotPassword: (email) =>
-    apiRequest("/api/auth/forgot-password", {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    }),
-
-  resetPassword: (token, new_password) =>
-    apiRequest("/api/auth/reset-password", {
-      method: "POST",
-      body: JSON.stringify({ token, new_password }),
-    }),
 };
 
 // 2. User API

@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import Layout from "../../components/Layout";
 import { authApi, setStoredAccessToken } from "../../lib/api";
 import { useAuth } from "../../hooks/useAuth";
+import { describeSignInError } from "../../lib/authErrors";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -15,7 +16,7 @@ export default function AuthCallbackPage() {
     if (!router.isReady || hasAttemptedRef.current) return;
     hasAttemptedRef.current = true;
 
-    const { code, state, mock_google, email, name, error: oauthError } = router.query;
+    const { code, state, error: oauthError } = router.query;
 
     if (oauthError) {
       setError(
@@ -29,13 +30,7 @@ export default function AuthCallbackPage() {
 
     async function completeOAuth() {
       try {
-        const data = await authApi.handleGoogleCallback(
-          code,
-          state,
-          mock_google === "true",
-          email,
-          name
-        );
+        const data = await authApi.handleGoogleCallback(code, state);
         if (data.access_token) {
           setStoredAccessToken(data.access_token);
           const user = await refreshUser();
@@ -48,7 +43,7 @@ export default function AuthCallbackPage() {
           throw new Error("No access token returned from authorization.");
         }
       } catch (err) {
-        setError(err.message || "Failed to complete authentication.");
+        setError(describeSignInError(err));
         setStatus("Authentication error");
       }
     }
