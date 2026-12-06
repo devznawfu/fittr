@@ -1,0 +1,311 @@
+# fittr — System Specification
+
+This is the **authoritative spec** for fittr. If the code, the README, or an old
+plan disagrees with this file, this file wins. If you change a decision here, say
+so in the commit message and update [COLLABORATORS.md](COLLABORATORS.md).
+
+- **Course:** IT 3206N — Integrative Programming and Technologies, University of San Carlos (DCISM)
+- **Project type:** group capstone. Development lead: Johnfranz. The rest of the team owns defense prep and testing (see COLLABORATORS.md).
+- **Professor's hard requirement:** at least **1 internal API**, **2 external APIs**, and a **middleware** layer. Section 2 maps each one to the code. Every design choice below has to keep those four boxes clearly visible and easy to explain.
+
+---
+
+## 1. What fittr is
+
+fittr is a digital wardrobe and outfit-styling web app. A student photographs their own clothes. The system:
+
+1. removes the background and classifies each garment (category, color, style),
+2. stores a vector embedding for each garment, and
+3. suggests a complete outfit for today, based on the **weather**, **color theory**, and the user's own **accept / reject / worn** feedback.
+
+Target user: a student or young adult who wants outfit help without thinking hard about it. The tone is calm and low-effort, not a fashion-retail app.
+
+---
+
+## 2. The integration requirement (what we defend)
+
+Course framing: every integration answers three questions. **WHAT** moves (payload and contract), **HOW** it moves (transport and protocol), and **WHEN** it moves (trigger).
+
+### 2.1 Internal API — the fittr REST API
+
+| Question | Answer |
+|---|---|
+| Provider | Flask app in `backend/` (`app/api/*.py` blueprints) |
+| Consumer | Next.js frontend in `frontend/` (all calls go through `frontend/src/lib/api.js`) |
+| WHAT | JSON payloads defined by Pydantic schemas in `backend/app/schemas/`. Errors always use one shape: `{"error": {"code": "...", "message": "..."}}` |
+| HOW | REST over HTTPS. JWT bearer token in the `Authorization` header. Refresh token in an httpOnly cookie |
+| WHEN | Real-time request/response (synchronous), **except** garment upload, which is asynchronous (returns `202` + `job_id`, then the client polls) |
+| Integration level | **L2 — Application / API level** |
+
+It is "internal" because both the provider and the consumer belong to us, and the contract is ours to define and keep stable.
+
+### 2.2 External API #1 — Google Identity (OAuth 2.0 / OpenID Connect)
+
+| Question | Answer |
+|---|---|
+| Provider | Google (`accounts.google.com`, `oauth2.googleapis.com`) |
+| Consumer | Our Flask API (`app/api/auth.py`). The browser only gets redirected; it never handles tokens from Google directly |
+| WHAT | Authorization `code` in → **ID token (JWT)** out. We read the claims `sub`, `email`, `email_verified`, `name`, `picture` |
+| HOW | HTTPS, OAuth 2.0 authorization-code flow, server-side code exchange with the client secret |
+| WHEN | Real-time, once per sign-in |
+| Integration level | L2 (API call), and it also gives us **single sign-on** (L4-style "one login") |
+
+**This is the only way to sign in.** There is no email/password.
+
+### 2.3 External API #2 — Open-Meteo (weather + geocoding)
+
+| Question | Answer |
+|---|---|
+| Provider | Open-Meteo Forecast API (`api.open-meteo.com/v1/forecast`), plus the Open-Meteo Geocoding API (`geocoding-api.open-meteo.com/v1/search`) for manual city entry |
+| Consumer | Our Flask API (`app/api/weather.py`). **The browser never calls Open-Meteo directly.** We proxy it |
+| WHAT | `latitude`/`longitude` in → `current.temperature_2m`, `current.weather_code`, `current.precipitation`, `current.wind_speed_10m` out (mapping in Section 7.2) |
+| HOW | HTTPS GET, JSON, no API key, 5-second timeout |
+| WHEN | Real-time on dashboard/roulette load. Cache per rounded coordinate for 10 minutes (Section 10) |
+| Integration level | L2 |
+
+Optional alternate provider: OpenWeatherMap (`WEATHER_API_PROVIDER=openweathermap` + `WEATHER_API_KEY`). The key stays on the server. Open-Meteo is the default and the one we defend.
+
+### 2.4 Middleware
+
+"Middleware" means two related things in this project. Be ready to explain both.
+
+**(a) Integration middleware — the hub (the course meaning).** fittr uses a **middleware / hub-and-spoke architecture, not point-to-point**:
+
+- The **Flask API is the central hub.** The browser talks only to it. The hub talks to Google, to Open-Meteo, to Postgres, to object storage, and to the worker queue. Adding a new external service means one new connection at the hub, and no change to the frontend.
+- **Redis + Celery is message-oriented middleware.** The API publishes a "process this garment" message to a queue, and the CV worker consumes it. The API and the worker never call each other directly. That makes them **loosely coupled**, and upload is **asynchronous** (the caller hands off the message and continues).
+
+If the frontend called Google, Open-Meteo, the database and the worker directly, we would have point-to-point integration. With n = 5 systems that is up to n(n−1)/2 = 10 connections, and every change ripples. With a hub, each system has one connection.
+
+**(b) HTTP request middleware — the pipeline inside the hub.** Every request passes through a fixed chain before and after the handler (`backend/app/core/middleware.py`, `backend/app/__init__.py`):
+
+| # | Layer | Job | Where |
+|---|---|---|---|
+| 1 | CORS | Only the frontend origin may call the API | `__init__.py` (`flask_cors`) |
+| 2 | Rate limiter | Per-user/IP limits; tighter on auth and uploads | `@rate_limit` |
+| 3 | JWT auth | Validate the bearer token and attach `g.user_id`. Applies to all `/api/*` except `/api/auth/*` and `/api/health` | `@jwt_required` |
+| 4 | Request validation | Pydantic schema check before the handler runs | `@validate_request(Schema)` |
+| 5 | File upload guard | Sniff the real image type (not the extension), cap the size, check dimensions | `validate_image_upload()` |
+| 6 | Async job dispatcher | Hand CV work to the queue; never run inference on a request thread | `dispatch_cv_pipeline()` |
+| 7 | Error handler | Uniform JSON error shape; no stack traces in responses | `register_error_handlers()` |
+| 8 | Audit log | Structured log line for auth events and item mutations | `audit_log()` |
+
+---
+
+## 3. Locked scope decisions
+
+These were decided by the team. Treat them as fixed unless the team agrees to change them.
+
+1. **Auth is Google-only.** No register, login, forgot-password or reset-password endpoints or screens, and no password column in use. `/account` lets the user revoke the Google connection, which deletes the account or forces re-auth. It must never leave a silently broken session.
+2. **CV auto-tagging is fully automatic.** Tags are committed with no review gate. Low-confidence results get `needs_review = true`, shown as a small dot on the wardrobe card. The user can correct tags any time with `PATCH /api/items/<id>`.
+3. **The recommendation engine must be real, not mocked.** It is a **rule-based re-ranker on top of pgvector similarity**: weather filter → pgvector candidate search → color-theory scoring → preference-vector re-rank (Section 8). A trained ML ranking model is **out of scope**. To "improve" the engine, add more detailed color-theory and weighting rules, not a training pipeline.
+4. **CV models:** SAM2 (segmentation) and OpenFashionCLIP (512-dimension embedding + zero-shot classification) run in the Celery worker. Until they are actually wired in, the README, the UI and the defense must **not** claim they are running. Say "heuristic stand-in" instead (see COLLABORATORS.md).
+5. **Design direction:** minimalist and earthy. Cream `#F9F6F0` base, terracotta `#E27D60` primary accent, sage `#85A389` secondary, espresso `#3B322C` text. Flat surfaces with zero drop shadows, 8–12px radius, hairline dividers, typography-led, generous whitespace. Tokens live in `frontend/tailwind.config.js`.
+
+---
+
+## 4. Architecture
+
+```
+                        ┌──────────────────────────┐
+  Browser (Next.js) ───►│  fittr REST API (Flask)  │  ◄── INTERNAL API + HUB (middleware)
+     JWT bearer         │  CORS → rate limit → JWT │
+                        │  → validate → handler    │
+                        └──┬───────┬───────┬───────┘
+          HTTPS (OAuth)    │       │       │  HTTPS GET (proxied)
+   ┌───────────────────────┘       │       └────────────────────────┐
+   ▼                               │                                ▼
+ Google Identity             ┌─────┴──────┐                    Open-Meteo
+ (EXTERNAL API #1)           │            │                    (EXTERNAL API #2)
+                             ▼            ▼
+                   Postgres + pgvector   Redis queue ──► Celery CV worker
+                   (system of record)    (message        SAM2 → OpenFashionCLIP
+                                          middleware)         │
+                   S3 / MinIO  ◄──────────────────────────────┘
+                   (garment images, signed URLs only)
+```
+
+Each box runs as its own container (`docker-compose.yml`): `db`, `redis`, `minio`, `backend`, `celery-worker`, `frontend`. Services talk over standard protocols (HTTP, the Redis protocol, SQL). That gives a **service-oriented** layout that is easy to scale or replace one piece at a time.
+
+**Dev fallback (no Docker):** SQLite instead of Postgres, a local thread pool instead of Celery, and local disk with HMAC-signed URLs instead of S3. The fallback must behave the same as the real stack from the API consumer's point of view (the same **contract**).
+
+### Source of truth (one system owns each fact)
+
+| Fact | Owner (system of record) | Others get it how |
+|---|---|---|
+| Who the user is (identity) | Google (`sub` claim) | Copied into `users.google_id` at sign-in |
+| Profile, style prefs, sizes | fittr `users` table | Internal API |
+| Garments, tags, embeddings | fittr `items` table | Internal API |
+| Garment image bytes | Object storage (S3/MinIO) | Time-limited signed URL |
+| Current weather | Open-Meteo | Proxied + cached by the hub; never stored as truth |
+| Outfits and feedback | fittr `outfits`, `outfit_feedback` | Internal API |
+
+---
+
+## 5. Data model (target)
+
+Current tables are marked ✅. Tables still to build are marked 🔲.
+
+| Table | Key columns | Status |
+|---|---|---|
+| `users` | `id`, `google_id` (unique), `email` (unique), `name`, `avatar_url`, `body_type`, `style_preference`, `sizes` (JSON), `onboarding_completed` | ✅ (drop `password_hash` use) |
+| `items` | `id`, `user_id`, `name`, `category` ∈ {upperwear, lowerwear, footwear, outerwear, accessories}, `subcategory`, `color`, `secondary_color`, `style_tags`, `season`, `weather_suitability` {min_temp, max_temp, rain_safe}, `raw_image_key`, `processed_image_key`, `embedding` vector(512), `needs_review`, `status` ∈ {processing, ready, failed}, `wear_count`, `last_worn_at` | ✅ (add `status`) |
+| `async_jobs` | `id`, `user_id`, `item_id`, `status` ∈ {queued, processing, completed, failed}, `progress`, `current_step`, `error_message` | ✅ |
+| `outfits` | `id`, `user_id`, `score`, `weather_context` (JSON), `occasion`, `status`, `is_favorite`, `created_at` | ✅ (add `score`) |
+| `outfit_items` | `outfit_id`, `item_id`, `slot` ∈ {top, bottom, footwear, outerwear, accessory} | 🔲 replaces the `outfits.item_ids` JSON list |
+| `outfit_feedback` | `id`, `outfit_id`, `user_id`, `action` ∈ {accept, reject, worn}, `created_at` | 🔲 an append-only log; `outfits.status` keeps only the latest |
+| `user_preference_vector` | `user_id` (PK), `vector` vector(512), `updated_at` | 🔲 |
+| `capsules` | multi-day packing plans | ✅ (extra feature, not part of the core defense) |
+
+**Ownership rule (IDOR):** every query on `items`, `outfits`, `async_jobs` and `capsules` filters by **both** `id` **and** `user_id = g.user_id`. A valid JWT alone is never enough.
+
+---
+
+## 6. Internal API contract
+
+Base URL: `/api`. Content type `application/json` unless stated. A published contract must not change silently. Adding optional fields is fine. Renaming or removing a field means updating the frontend in the **same PR**.
+
+### Auth (`/api/auth`) — public
+| Method | Path | Contract |
+|---|---|---|
+| GET | `/google` | → `{authorization_url, state}`. `state` is an HMAC-signed anti-CSRF token valid for 10 minutes |
+| GET/POST | `/google/callback` | `code`, `state` → verify state, exchange code, **verify the ID token signature + `aud` + `iss` + `exp` + `email_verified`**, upsert the user → `{access_token, user}` + refresh cookie |
+| POST | `/refresh` | refresh cookie → new access token (rotate the refresh token) |
+| POST | `/logout` | revoke refresh, clear cookie |
+
+### Users (`/api/users`) — JWT
+| Method | Path | Contract |
+|---|---|---|
+| GET / PATCH | `/me` | profile read / partial update |
+| POST | `/me/onboarding` | `{body_type, style_preference, sizes}` → sets `onboarding_completed = true` |
+| DELETE | `/me` | cascade-deletes items, outfits, jobs and storage objects |
+
+### Wardrobe (`/api/items`) — JWT
+| Method | Path | Contract |
+|---|---|---|
+| POST | `` | multipart `file` → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing` |
+| GET | `/jobs/<job_id>` | → `{status, progress, current_step, item?}` (poll every ~1.5s until `completed`/`failed`) |
+| GET | `` | `?category=&color=&needs_review=` → `{items, count}` |
+| GET / PATCH / DELETE | `/<id>` | detail / correct tags / delete (also purges the embedding and the storage objects) |
+| GET | `/media/<key>?expires=&sig=` | serves an image only with a valid, unexpired HMAC signature (local storage mode) |
+
+### Outfits (`/api/outfits`) — JWT
+| Method | Path | Contract |
+|---|---|---|
+| POST | `/generate` | `{occasion?}` → `201` `{outfit: {id, items[], score, metrics}}`. **Target:** the server fetches weather itself through the weather service, so the client cannot send fake weather |
+| GET | `/<id>` | outfit with resolved item cards |
+| POST | `/<id>/feedback` | `{action: "accept" \| "reject" \| "worn"}` → append to `outfit_feedback` and enqueue the async preference-vector update. **Idempotent per (outfit, action)**: a retried request must not double-count `wear_count` |
+| GET / POST | `/favorites` | list / toggle |
+| GET | `/history` | last 50 outfits |
+
+### Weather (`/api/weather`) — JWT
+| Method | Path | Contract |
+|---|---|---|
+| GET | `?lat=&lon=` | → normalized `WeatherContext` (Section 7.2) |
+| GET | `/geocode?q=` | → `[{name, country, latitude, longitude}]` for the manual-city fallback in `/settings` |
+
+### Status codes we use
+`200` OK · `201` created · `202` accepted (async) · `400` validation · `401` no/expired token · `403` CSRF/forbidden · `404` not found or not yours · `413` too large · `415` wrong media type · `429` rate limited · `502` upstream (Google/Open-Meteo) failed · `500` unhandled.
+
+---
+
+## 7. Data mapping specifications
+
+Data mapping is **a specification linking source fields to target fields, written before implementation.** Each external integration has one. A transformation is either **structural** (it changes the shape, e.g. flattening a nested object) or **value** (it changes the content, e.g. reformatting, a lookup, or a default).
+
+### 7.1 Google ID token claims → `users`
+
+| Source field | Target field | Rule | Type | Notes |
+|---|---|---|---|---|
+| `sub` | `users.google_id` | Rename | value | **Key strategy:** the stable unique identity. Match on this first |
+| `email` | `users.email` | Trim + lowercase | value | Match on email only to link a pre-existing row |
+| `email_verified` | — | Filter: reject sign-in if `false` | validation | Prevents account takeover via unverified emails |
+| `name` | `users.name` | Copy; default to the email's local part if missing | value | |
+| `picture` | `users.avatar_url` | Copy **only if empty** | value | **Conflict rule:** a user-edited avatar wins over Google |
+| `aud`, `iss`, `exp` | — | Validate: `aud == GOOGLE_CLIENT_ID`, `iss ∈ {accounts.google.com, https://accounts.google.com}`, `exp > now` | validation | Never trust profile data passed by the client |
+| (none) | `users.onboarding_completed` | Default `false` on first insert | value | Sends a new user to `/onboarding` |
+
+### 7.2 Open-Meteo `current` → fittr `WeatherContext`
+
+| Source field | Target field | Rule | Type | Notes |
+|---|---|---|---|---|
+| `current.{...}` (nested) | top-level fields | Flatten the nested object | **structural** | Same idea as `address.city → address_city` |
+| `current.temperature_2m` | `temperature` | Round to 1 decimal | value | °C |
+| `current.weather_code` | `condition` | Translate code via lookup (WMO) | value | 0 Clear · 1–2 Partly Cloudy · 3 Overcast · 45/48 **Fog** · 51–57 Drizzle · 61–67, 80–82 Rain · 71–77, 85–86 Snow · 95–99 Thunderstorm · else Fair |
+| `current.precipitation` | `precipitation_mm` | Copy | value | |
+| `precipitation_mm`, `condition` | `is_raining` | Derive: `> 0.1 mm` or condition ∈ {Drizzle, Rain, Snow, Thunderstorm} | value | The engine reads **this**, not a guessed probability |
+| `current.wind_speed_10m` | `wind_speed_kmh` | Round to 1 decimal | value | km/h is the Open-Meteo default |
+| (derived) | `advice` | Rule table on temperature, rain and wind | value | Display only |
+| request `lat`/`lon` | `location` | Geocode name if known, else "Current location" | value | |
+| (upstream timeout/5xx) | whole object | Apply default: last cached value, else `502` | — | Never invent fake weather silently |
+
+`WeatherContext` is the **one** shape used by `/api/weather`, `/api/outfits/generate` and the engine. Field names must match end to end (the current `rain_probability` vs `precipitation_mm` mismatch is a known bug, listed in COLLABORATORS.md).
+
+### 7.3 CV pipeline output → `items`
+
+| Source (worker output) | Target field | Rule | Type |
+|---|---|---|---|
+| SAM2 mask + raw image | `processed_image_key` | Apply the mask, crop, save a transparent PNG to `processed/<user>/<item>.png` | structural |
+| Dominant RGB (k-means on masked pixels) | `color` / `secondary_color` | Nearest named color in the fashion palette (lookup) | value |
+| OpenFashionCLIP zero-shot label | `category`, `subcategory` | Translate the label to the fixed category set | value |
+| OpenFashionCLIP top-1 confidence | `needs_review` | `true` if confidence < 0.55 | value |
+| OpenFashionCLIP image embedding | `embedding` | L2-normalize, store as vector(512) | value |
+| Category + subcategory | `weather_suitability` | Lookup table (e.g. outerwear: min 0 / max 18 °C) | value |
+| Pipeline finished | `status` | `ready`, or `failed` + `async_jobs.error_message` | value |
+
+---
+
+## 8. Recommendation engine (exact algorithm)
+
+`POST /api/outfits/generate`:
+
+1. **Weather filter.** Get the `WeatherContext`. Keep the items whose `weather_suitability` contains the temperature, and drop items with `rain_safe = false` when `is_raining`. Require an outerwear slot below 14 °C if the user owns any.
+2. **Candidate search (pgvector).** For each slot (top, bottom, footwear, optional outerwear/accessory), run an ANN query with cosine distance (`<=>`) against the user's `preference_vector`, filtered by `user_id`, slot and step 1. Take the top K = 8 per slot. Cold start (no preference vector yet): use the mean embedding of the user's items, with the onboarding style as a tiebreak.
+3. **Score combinations.** For each combination (capped at 8×8×8):
+   `score = 0.40·color_harmony + 0.30·weather_fit + 0.30·preference_similarity − rejected_pair_penalty`
+   - `color_harmony`: monochrome / tonal family / complementary / split-complementary / triadic / neutral-balance rules (`app/services/ai_engine.py`).
+   - `preference_similarity`: mean cosine similarity of the items to `preference_vector`.
+   - `rejected_pair_penalty`: from `outfit_feedback` rejects. It decays with a 30-day half-life.
+4. **Return** the best combination with its `score` and score breakdown. Write `outfits` + `outfit_items`.
+
+`POST /api/outfits/<id>/feedback`:
+
+1. Append to `outfit_feedback` (synchronous, fast).
+2. **Asynchronously** (a Celery task, never inline) update `preference_vector`: a weighted running average of the embeddings of accepted/worn items (accept = 1.0, worn = 1.5). A reject feeds only the pair penalty, never the vector.
+
+---
+
+## 9. Garment ingestion as an ETL pipeline
+
+The upload flow is a small **ETL** pipeline, run as **real-time / streaming processing** (one event per upload, not a nightly batch):
+
+| Stage | What happens | Code |
+|---|---|---|
+| **Extract** | Validate the upload, store the **raw image unchanged** in object storage, create the `items` row (`status = processing`) and the `async_jobs` row, return `202` | `api/items.py::upload_item` |
+| **Transform** | Worker: segment (SAM2) → color quantization → classify + embed (OpenFashionCLIP) → derive `needs_review` and `weather_suitability` | `tasks/cv_pipeline.py` |
+| **Load** | Write the processed PNG to storage, update the `items` row with the tags and embedding, set the job to `completed` (or `failed` with a reason) | `tasks/cv_pipeline.py` |
+
+Failure rule: any unhandled worker error sets the job to `failed` with a readable message. There must be no silent partial loads. The raw image is kept, so the job can be retried.
+
+---
+
+## 10. Non-functional rules
+
+- **Never block a request thread on CV or ML work.** Upload returns `202`; the preference update is async.
+- **Timeouts:** Google token exchange 10s; Open-Meteo 5s. On timeout, return `502` with a readable message (or the cached weather). Never hang.
+- **Caching:** cache weather per (lat, lon rounded to 2 decimals) for 10 minutes in Redis (in-memory in dev). This lowers latency and avoids hammering the provider.
+- **Idempotency:** feedback, favorite toggle with an explicit `is_favorite`, and the delete endpoints must be safe to retry.
+- **Secrets:** only from environment variables. No hard-coded fallback secrets outside local dev. `.env` is never committed.
+- **Images:** private bucket; access only through signed URLs that expire in ≤ 1h.
+- **Logging:** structured audit lines for sign-in, sign-out, item create/update/delete and feedback. Never log tokens or image bytes.
+
+---
+
+## 11. Development conventions
+
+- **Git:** small commits, one concern each. Feature branch + PR into `main`; never commit straight to `main`. Never force-push, `reset --hard`, `filter-branch` or interactive-rebase without asking (hookify rules in `.claude/` enforce this).
+- **Backend:** `cd backend && python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt && python run.py` → http://localhost:5000
+- **Frontend:** `cd frontend && npm install && npm run dev` → http://localhost:3000
+- **Full stack:** `docker compose up --build`
+- **Tests:** `cd backend && pytest -v`. Every new endpoint gets a test, including an IDOR test (user B gets `404` on user A's resource).
+- **Spec workflow:** larger changes go through OpenSpec (`openspec/changes/<name>/` with `proposal.md`, `design.md`, `tasks.md`).
+- **Don't trust the current README's claims about SAM2/OpenFashionCLIP.** The README will be rewritten once the models are real. For actual progress, see COLLABORATORS.md.
