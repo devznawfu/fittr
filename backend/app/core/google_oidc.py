@@ -28,15 +28,23 @@ GOOGLE_ISSUERS = ["accounts.google.com", "https://accounts.google.com"]
 
 TOKEN_EXCHANGE_TIMEOUT_SECONDS = 10
 
+# Tolerance for clock differences between Google and our server when
+# checking iat/exp. Without it, a server clock even one second behind
+# Google's rejects fresh tokens as "issued in the future".
+CLOCK_SKEW_LEEWAY_SECONDS = 60
+
 
 class GoogleAuthError(Exception):
     """A sign-in failure, already mapped to an API status and error code."""
 
-    def __init__(self, status: int, code: str, message: str):
+    def __init__(self, status: int, code: str, message: str, reason: str = ""):
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        # Internal detail for the audit log (e.g. "Invalid audience"). Never
+        # returned to the client and never contains the token itself.
+        self.reason = reason
 
 
 _jwks_client: Optional[PyJWKClient] = None
@@ -65,7 +73,8 @@ def get_signing_key(id_token: str) -> Any:
         ) from exc
     except (jwt.PyJWKClientError, jwt.DecodeError) as exc:
         raise GoogleAuthError(
-            401, "INVALID_ID_TOKEN", "Google ID token could not be verified."
+            401, "INVALID_ID_TOKEN", "Google ID token could not be verified.",
+            reason=f"signing key: {type(exc).__name__}: {exc}",
         ) from exc
 
 
@@ -119,11 +128,13 @@ def verify_id_token(id_token: str, client_id: str) -> Dict[str, Any]:
             algorithms=["RS256"],
             audience=client_id,
             issuer=GOOGLE_ISSUERS,
+            leeway=CLOCK_SKEW_LEEWAY_SECONDS,
             options={"require": ["exp", "iat", "iss", "aud", "sub"]},
         )
     except jwt.InvalidTokenError as exc:
         raise GoogleAuthError(
-            401, "INVALID_ID_TOKEN", "Google ID token could not be verified."
+            401, "INVALID_ID_TOKEN", "Google ID token could not be verified.",
+            reason=f"{type(exc).__name__}: {exc}",
         ) from exc
 
     if claims.get("email_verified") not in (True, "true"):

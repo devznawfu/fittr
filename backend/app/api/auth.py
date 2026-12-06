@@ -158,7 +158,10 @@ def google_callback():
         claims = verify_id_token(id_token, client_id)
         user, created = _upsert_google_user(claims)
     except GoogleAuthError as exc:
-        audit_log("sign_in_failed", None, {"code": exc.code})
+        details = {"code": exc.code}
+        if exc.reason:
+            details["reason"] = exc.reason
+        audit_log("sign_in_failed", None, details)
         return _error(exc.status, exc.code, exc.message)
 
     audit_log("sign_in", user.id, {"provider": "google", "new_user": created})
