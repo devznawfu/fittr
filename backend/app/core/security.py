@@ -1,11 +1,12 @@
 import os
+import hmac
 import secrets
 import hashlib
 import time
 from datetime import datetime, timezone, timedelta
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Dict, Any
 import jwt
-from flask import current_app, Request, Response
+from flask import current_app, Response
 
 def create_access_token(user_id: str, email: str, expires_delta: Optional[timedelta] = None) -> str:
     """Generates a short-lived (~15 min) JWT access token."""
@@ -73,7 +74,7 @@ def clear_refresh_cookie(response: Response) -> None:
         path="/api/auth",
     )
 
-# OAuth State CSRF Protection
+# OAuth state: anti-CSRF token, HMAC-SHA256 signed, valid for 10 minutes.
 OAUTH_STATE_SECRET = secrets.token_hex(32)
 
 def _get_oauth_state_secret() -> str:
@@ -82,28 +83,22 @@ def _get_oauth_state_secret() -> str:
     except RuntimeError:
         return OAUTH_STATE_SECRET
 
+def _sign_state(raw: str) -> str:
+    secret = _get_oauth_state_secret().encode("utf-8")
+    return hmac.new(secret, raw.encode("utf-8"), hashlib.sha256).hexdigest()
+
 def generate_oauth_state() -> str:
-    """Generates a signed, timestamped state token for OAuth CSRF protection."""
-    timestamp = str(int(time.time()))
-    nonce = secrets.token_hex(16)
-    raw = f"{timestamp}:{nonce}"
-    secret = _get_oauth_state_secret()
-    signature = hashlib.sha256(f"{raw}:{secret}".encode("utf-8")).hexdigest()[:24]
-    return f"{raw}:{signature}"
+    """Generates a signed, timestamped state token: '<unix_ts>:<nonce>:<hmac>'."""
+    raw = f"{int(time.time())}:{secrets.token_hex(16)}"
+    return f"{raw}:{_sign_state(raw)}"
 
 def verify_oauth_state(state: str, max_age_seconds: int = 600) -> bool:
-    """Verifies that an OAuth state token is untampered and unexpired."""
+    """True only if the state's HMAC matches and it is under max_age_seconds old."""
     try:
-        parts = state.split(":")
-        if len(parts) != 3:
+        timestamp_str, nonce, signature = state.split(":")
+        age = time.time() - int(timestamp_str)
+        if age < 0 or age > max_age_seconds:
             return False
-        timestamp_str, nonce, signature = parts
-        timestamp = int(timestamp_str)
-        if time.time() - timestamp > max_age_seconds:
-            return False
-        secret = _get_oauth_state_secret()
-        expected_sig = hashlib.sha256(f"{timestamp_str}:{nonce}:{secret}".encode("utf-8")).hexdigest()[:24]
-        return secrets.compare_digest(signature, expected_sig)
-    except Exception:
+        return hmac.compare_digest(signature, _sign_state(f"{timestamp_str}:{nonce}"))
+    except (ValueError, AttributeError):
         return False
-

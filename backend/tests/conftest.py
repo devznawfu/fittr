@@ -27,6 +27,11 @@ class TestConfig(Config):
     RATELIMIT_AUTH = "1000/minute"
     RATELIMIT_UPLOADS = "1000/minute"
     RATELIMIT_DEFAULT = "1000/minute"
+    # Google sign-in is off unless a test turns it on (see the google_env fixture
+    # in test_auth.py), so a developer's real .env never leaks into tests.
+    GOOGLE_CLIENT_ID = ""
+    GOOGLE_CLIENT_SECRET = ""
+    GOOGLE_REDIRECT_URI = "http://localhost:3000/auth/callback"
 
 @pytest.fixture
 def app():

@@ -5,6 +5,7 @@ SQLAlchemy==2.0.38
 pydantic==2.10.6
 email-validator==2.2.0
 PyJWT==2.10.1
+cryptography==44.0.2
 boto3==1.36.21
 requests==2.32.3
 Pillow==11.1.0
