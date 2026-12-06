@@ -154,7 +154,7 @@ Current tables are marked ✅. Tables still to build are marked 🔲.
 
 | Table | Key columns | Status |
 |---|---|---|
-| `users` | `id`, `google_id` (unique), `email` (unique), `name`, `avatar_url`, `body_type`, `style_preference`, `sizes` (JSON), `onboarding_completed` | ✅ (drop `password_hash` use) |
+| `users` | `id`, `google_id` (unique), `email` (unique), `name`, `avatar_url`, `body_type`, `style_preference`, `sizes` (JSON), `onboarding_completed` | ✅ (`password_hash` removed from the model, Phase 1) |
 | `items` | `id`, `user_id`, `name`, `category` ∈ {upperwear, lowerwear, footwear, outerwear, accessories}, `subcategory`, `color`, `secondary_color`, `style_tags`, `season`, `weather_suitability` {min_temp, max_temp, rain_safe}, `raw_image_key`, `processed_image_key`, `embedding` vector(512), `needs_review`, `status` ∈ {processing, ready, failed}, `wear_count`, `last_worn_at` | ✅ (add `status`) |
 | `async_jobs` | `id`, `user_id`, `item_id`, `status` ∈ {queued, processing, completed, failed}, `progress`, `current_step`, `error_message` | ✅ |
 | `outfits` | `id`, `user_id`, `score`, `weather_context` (JSON), `occasion`, `status`, `is_favorite`, `created_at` | ✅ (add `score`) |
