@@ -213,7 +213,7 @@ Practise answering these out loud in 2–3 sentences each.
 
 _Last updated: 2026-12-06. Branch: `feat/recommender-to-spec`._
 
-**Test suite:** `pytest` → **142 passed** (backend, run 2026-12-06 on the current code).
+**Test suite:** `pytest` → **148 passed** (backend, run 2026-12-06 on the current code).
 
 ### ✅ Done (from the initial scaffold)
 
@@ -250,6 +250,7 @@ _Last updated: 2026-12-06. Branch: `feat/recommender-to-spec`._
 | 16 | ~~On pgvector older than 0.8, a filtered candidate query can return too few rows (even none), which crashed outfit generation~~ **Fixed:** a short result falls back to the exact ranking, with a warning in the log | Crash on an older Postgres image | 3 |
 | 17 | The CV stand-in never fills `weather_suitability` (§7.3 lookup table is missing): every garment keeps the default 10-30 °C, rain-safe. With a category hint, the subcategory can also contradict the category (boots tagged "trousers") | The weather filter has nothing to filter on, so shorts can be picked for 10 °C rain. The engine itself is correct: given real ranges it picks chinos + boots in cold rain and shorts in heat | 4 |
 | 18 | Color-rule **labels**: `COMPLEMENTARY_PAIRS` includes neutral pairs (black/gray, black/white), so outfits like navy + black + white are labelled "complementary". The score is fine; only the name in the breakdown is wrong | A panelist reading the score receipt will ask why black and gray are complements | 3 |
+| 19 | ~~Uploads on the Docker stack always failed (500), and images never showed~~ **Fixed:** (1) every write asked MinIO for encryption it has no key for, (2) nothing created the bucket, (3) image links pointed at `http://minio:9000`, which the browser can't reach. The encryption header is now opt-in, the bucket is created on first upload (private), and images always load through the signed `/api/items/media/...` link. Present since the initial scaffold; local mode hid all three | Nobody could add a garment on the Docker stack | 3 |
 
 ### 🗺️ Roadmap
 

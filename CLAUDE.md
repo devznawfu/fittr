@@ -193,7 +193,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 | GET | `/jobs/<job_id>` | → `{status, progress, current_step, item?}` (poll every ~1.5s until `completed`/`failed`) |
 | GET | `` | `?category=&color=&needs_review=` → `{items, count}` |
 | GET / PATCH / DELETE | `/<id>` | detail / correct tags / delete (also purges the embedding and the storage objects) |
-| GET | `/media/<key>?expires=&sig=` | serves an image only with a valid, unexpired HMAC signature (local storage mode) |
+| GET | `/media/<key>?expires=&sig=` | serves an image only with a valid, unexpired HMAC signature, in every storage mode (the API reads the bytes from MinIO/S3 or local disk; the browser never gets a direct storage link) |
 
 ### Capture (`/api/capture`) — JWT
 | Method | Path | Contract |
