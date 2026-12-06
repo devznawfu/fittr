@@ -1,14 +1,13 @@
 from typing import Optional, Dict, Any, List
 from pydantic import BaseModel, Field
 
-class WeatherContextSchema(BaseModel):
-    temperature: float = Field(..., description="Temperature in Celsius")
-    condition: Optional[str] = Field("Clear", description="Weather condition description")
-    rain_probability: Optional[float] = Field(0.0)
-    wind_speed: Optional[float] = Field(5.0)
-
 class OutfitGenerateSchema(BaseModel):
-    weather: Optional[WeatherContextSchema] = None
+    # The server fetches the weather itself (CLAUDE.md section 6), so the
+    # client cannot send fake weather. It may send its device coordinates;
+    # without them the user's saved city is used. A `weather` field in the
+    # body is ignored.
+    lat: Optional[float] = None
+    lon: Optional[float] = None
     occasion: Optional[str] = Field("casual", description="casual, smart casual, work/school, formal, athletic")
     preferred_category: Optional[str] = None
     preferred_color: Optional[str] = None
@@ -24,7 +23,7 @@ class DayForecastSchema(BaseModel):
     day: int = Field(..., ge=1, le=14)
     temperature: float = Field(20.0, description="Temperature in Celsius")
     condition: Optional[str] = "Clear"
-    rain_probability: Optional[float] = 0.0
+    is_raining: bool = False
 
 class CapsuleGenerateSchema(BaseModel):
     days: int = Field(3, ge=2, le=14, description="Trip duration in days (2 to 14)")

@@ -42,20 +42,20 @@ class CapsuleEngine:
                 fc = dict(forecast_by_day[d])
                 fc["day"] = d
                 fc["temperature"] = float(fc.get("temperature", 20.0))
-                fc["rain_probability"] = float(fc.get("rain_probability", 0.0))
+                fc["is_raining"] = bool(fc.get("is_raining", False))
                 fc["condition"] = str(fc.get("condition", "Pleasant"))
             else:
                 fc = {
                     "day": d,
                     "temperature": 20.0,
-                    "rain_probability": 0.0,
+                    "is_raining": False,
                     "condition": "Pleasant"
                 }
             itinerary_forecast.append(fc)
 
         min_temp = min(f["temperature"] for f in itinerary_forecast)
         max_temp = max(f["temperature"] for f in itinerary_forecast)
-        rain_days = [f["day"] for f in itinerary_forecast if f.get("rain_probability", 0.0) > 0.25 or "rain" in f.get("condition", "").lower()]
+        rain_days = [f["day"] for f in itinerary_forecast if f.get("is_raining") or "rain" in f.get("condition", "").lower()]
         has_rain = len(rain_days) > 0
         needs_outerwear = (min_temp < 14.0) or has_rain
 
@@ -204,7 +204,7 @@ class CapsuleEngine:
         for day_fc in itinerary_forecast:
             day_num = day_fc["day"]
             temp_c = day_fc["temperature"]
-            is_rain = day_fc.get("rain_probability", 0.0) > 0.25 or "rain" in day_fc.get("condition", "").lower()
+            is_rain = bool(day_fc.get("is_raining")) or "rain" in day_fc.get("condition", "").lower()
 
             # Rank candidate pairs for this day's weather
             scored_pairs = []

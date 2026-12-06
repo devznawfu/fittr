@@ -84,9 +84,9 @@ def test_weekend_trip_3day_capsule(client, auth_headers):
         "days": 3,
         "occasion": "casual",
         "forecast": [
-            {"day": 1, "temperature": 22.0, "condition": "Sunny", "rain_probability": 0.0},
-            {"day": 2, "temperature": 21.0, "condition": "Partly Cloudy", "rain_probability": 0.1},
-            {"day": 3, "temperature": 20.0, "condition": "Clear", "rain_probability": 0.0}
+            {"day": 1, "temperature": 22.0, "condition": "Sunny", "is_raining": False},
+            {"day": 2, "temperature": 21.0, "condition": "Partly Cloudy", "is_raining": False},
+            {"day": 3, "temperature": 20.0, "condition": "Clear", "is_raining": False}
         ]
     })
     assert res.status_code == 201
@@ -134,10 +134,10 @@ def test_rain_forecasted_itinerary_includes_weather_gear(client, auth_headers):
         "days": 4,
         "occasion": "travel",
         "forecast": [
-            {"day": 1, "temperature": 19.0, "condition": "Overcast", "rain_probability": 0.1},
-            {"day": 2, "temperature": 16.0, "condition": "Heavy Rain", "rain_probability": 0.85},
-            {"day": 3, "temperature": 18.0, "condition": "Cloudy", "rain_probability": 0.2},
-            {"day": 4, "temperature": 20.0, "condition": "Sunny", "rain_probability": 0.0}
+            {"day": 1, "temperature": 19.0, "condition": "Overcast", "is_raining": False},
+            {"day": 2, "temperature": 16.0, "condition": "Overcast", "is_raining": True},
+            {"day": 3, "temperature": 18.0, "condition": "Cloudy", "is_raining": False},
+            {"day": 4, "temperature": 20.0, "condition": "Sunny", "is_raining": False}
         ]
     })
     assert res.status_code == 201
