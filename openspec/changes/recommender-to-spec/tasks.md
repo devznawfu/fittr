@@ -22,8 +22,8 @@
 
 ## 4. Frontend
 
-- [ ] 4.1 `submitFeedback` sends `action`; result and history pages map their buttons
-- [ ] 4.2 Remove the roulette preferred-color picker and stop sending `preferred_color`
+- [ ] 4.1 `submitFeedback` sends `action`, mapping the pages' status values in `api.js`
+- [ ] 4.2 Roulette stops sending `preferred_color`
 
 ## 5. Verification and docs
 

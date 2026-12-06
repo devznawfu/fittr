@@ -47,7 +47,7 @@ Each generated outfit SHALL store one `outfit_items` row per piece with its slot
 
 #### Scenario: Old body shape
 - **WHEN** the client sends `{"status": "accepted"}`
-- **THEN** the API responds `400`
+- **THEN** the validation middleware rejects it with `422 VALIDATION_ERROR`
 
 #### Scenario: Another user's outfit
 - **WHEN** user B sends feedback for user A's outfit

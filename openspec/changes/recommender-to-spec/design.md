@@ -107,7 +107,7 @@ The old preferred-color, occasion and favorite boosts and the random shuffle are
 
 ## Feedback (`POST /api/outfits/<id>/feedback`)
 
-Body `{action: "accept" | "reject" | "worn", feedback_notes?}`; anything else is `400` from the validation middleware.
+Body `{action: "accept" | "reject" | "worn", feedback_notes?}`; anything else is rejected by the validation middleware (`422 VALIDATION_ERROR`, the code every endpoint already uses for schema failures).
 
 1. Look up the outfit by `id` **and** `user_id` (`404` otherwise).
 2. Insert `outfit_feedback`. If the unique constraint fires, this (outfit, action) was already recorded: roll back and return `200` with the outfit unchanged. That covers network retries and double taps.
@@ -174,6 +174,6 @@ The 0.40 / 0.30 / 0.30 weights, the 14 °C and 26 °C cutoffs, K = 8, the pair-p
 
 - **Engine (unit):** weather filter keeps/drops by range and rain; relaxation fills an empty required slot and reports it; outerwear required below 14 °C, excluded above 26 °C; score formula and weights; rejected-pair penalty applied and decays; `recent_penalty` makes two consecutive rolls differ when the wardrobe allows it; cold start uses the mean embedding; no top or no bottom → `INSUFFICIENT_ITEMS`.
 - **Preference vector (unit):** weighted mean and normalization; accept + worn on one outfit counts 2.5; rejects ignored; no positive feedback deletes the row; deleted items drop out.
-- **API:** `/generate` writes `outfit_items` with slots and `score`; feedback with `action` works, `status` is rejected with `400`; a repeated "worn" does not double `wear_count`; feedback dispatches the async update instead of computing inline (dispatcher mocked); IDOR: user B gets `404` on user A's outfit for get and feedback.
+- **API:** `/generate` writes `outfit_items` with slots and `score`; feedback with `action` works, `status` is rejected with `422`; a repeated "worn" does not double `wear_count`; feedback dispatches the async update instead of computing inline (dispatcher mocked); IDOR: user B gets `404` on user A's outfit for get and feedback.
 - **Migration:** a database with old-style `item_ids` outfits ends with matching `outfit_items` and `outfit_feedback` rows and no `item_ids` column.
 - **pgvector:** the Postgres candidate query is run against the Docker stack (`docker compose up`) and its order compared with the Python fallback on the same data. If Docker is not available, this is reported as not verified.

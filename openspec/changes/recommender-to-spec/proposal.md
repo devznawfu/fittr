@@ -19,7 +19,7 @@ CLAUDE.md section 3 item 3 locks the recommendation engine as "a rule-based re-r
 - **New term `recent_penalty`** (team decision 2026-12-06, a change to section 8): outfits generated in the last 24 h push similar combinations down, so pressing Mix again gives the next-best outfit instead of the same one, without randomness.
 - **Feedback to contract**: `{action: "accept" | "reject" | "worn"}`; a repeated (outfit, action) is a no-op; accept/worn trigger an **asynchronous** preference-vector recompute (Celery, or the local thread pool in dev). Rejects only feed the pair penalty.
 - **Preference vector** is recomputed from the feedback log each time (weighted average of accepted/worn item embeddings: accept 1.0, worn 1.5), so it is idempotent and drops deleted items. Deleting an item also triggers a recompute.
-- **Frontend**: `submitFeedback` sends `action`; the result and history pages map their buttons to it. The roulette "preferred color" picker is removed because the section 8 score has no preferred-color term and the control would do nothing.
+- **Frontend**: `submitFeedback` sends `action` (it maps the pages' `accepted` / `rejected` / `worn` to the contract in one place). Roulette stops sending `preferred_color`, which section 8 does not score (the page holds that state but has no control for it).
 - **Docs**: CLAUDE.md sections 5 and 8; COLLABORATORS.md problem #9, roadmap, progress log; a "Basis and limits" section in `design.md` with verified references for the defense.
 
 ## Out of scope
