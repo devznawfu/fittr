@@ -115,22 +115,23 @@ services:
       - ./backend:/app
 
   # 6. Frontend Next.js Application
+  # Production build (next start). No source bind mount: mounting ./frontend
+  # plus anonymous node_modules/.next volumes over the image kept serving a
+  # stale build after every rebuild. Rebuild with --build to pick up changes.
+  # The browser only ever calls same-origin /api/*; the Next server proxies it
+  # to the backend service (the hub), so no API URL is exposed to the client.
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        INTERNAL_API_URL: http://backend:5000
     container_name: fittr-frontend
     restart: unless-stopped
     depends_on:
       - backend
-    environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:5000
     ports:
       - "3000:3000"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-      - /app/.next
 
 volumes:
   postgres_data:
