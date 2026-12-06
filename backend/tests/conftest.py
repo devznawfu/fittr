@@ -8,6 +8,10 @@ if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
 import pytest
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "models: uses the real SAM2 + OpenFashionCLIP weights (skipped if absent)")
 from app import create_app
 from app.config import Config
 from app.models.base import db
@@ -32,6 +36,10 @@ class TestConfig(Config):
     GOOGLE_CLIENT_ID = ""
     GOOGLE_CLIENT_SECRET = ""
     GOOGLE_REDIRECT_URI = "http://localhost:3000/auth/callback"
+    # The default suite runs on the stand-in (fast, deterministic). Real-model
+    # tests are marked `models` and use the weights when they are present.
+    CV_BACKEND = "heuristic"
+    CV_WARM_UP = False
 
 @pytest.fixture
 def app():
@@ -150,14 +158,14 @@ def make_user(email="engine@fittr.dev", style=None):
     return user
 
 
-def make_item(user, category, color="black", lo=10, hi=30, rain_safe=True, emb=None, tags=None):
+def make_item(user, category, color="black", lo=10, hi=30, rain_safe=True, emb=None, tags=None, cv_backend=None):
     from app.models.item import Item
     n = next(_item_counter)
     item = Item(
         user_id=user.id, name=f"{color} {category} {n}", category=category, color=color,
         raw_image_key=f"raw/{user.id}/{n}.png",
         weather_suitability={"min_temp": lo, "max_temp": hi, "rain_safe": rain_safe},
-        embedding=emb, style_tags=tags or [],
+        embedding=emb, style_tags=tags or [], cv_backend=cv_backend,
     )
     db.session.add(item)
     db.session.commit()

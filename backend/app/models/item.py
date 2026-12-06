@@ -37,6 +37,11 @@ class Item(db.Model):
     # OpenFashionCLIP 512-dim embedding
     embedding: Mapped[Optional[List[float]]] = mapped_column(EmbeddingVector(512), nullable=True)
 
+    # Which CV backend tagged and embedded this item: "sam2+openfashionclip" or
+    # "heuristic" (NULL on rows from before Phase 4 = heuristic). Embeddings
+    # from different backends are never compared.
+    cv_backend: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+
     # Needs review flag (indicated by status dot in wardrobe grid)
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
 
@@ -91,6 +96,7 @@ class Item(db.Model):
             "processed_image_url": processed_url or raw_url,
             "display_image_url": processed_url or raw_url,
             "has_embedding": bool(self.embedding),
+            "cv_backend": self.cv_backend or "heuristic",
             "needs_review": self.needs_review,
             "wear_count": self.wear_count or 0,
             "last_worn_at": self.last_worn_at.isoformat() if self.last_worn_at else None,

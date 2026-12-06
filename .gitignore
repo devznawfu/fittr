@@ -236,3 +236,6 @@ frontend/out/
 
 # Whitelist frontend source libraries
 !frontend/src/lib/
+
+# CV model weights (flask cv-download), about 2 GB
+backend/cv_weights/

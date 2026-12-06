@@ -84,6 +84,14 @@ class Config:
     WEATHER_API_KEY = os.getenv("WEATHER_API_KEY", "")
     WEATHER_API_PROVIDER = os.getenv("WEATHER_API_PROVIDER", "open-meteo")  # default open-meteo requires no key
 
+    # Computer vision (CLAUDE.md section 3.4, openspec/changes/real-cv-models).
+    # auto: SAM2 + OpenFashionCLIP when they load, else the labelled stand-in.
+    CV_BACKEND = os.getenv("CV_BACKEND", "auto").strip().lower()
+    CV_MODEL_DIR = Path(os.getenv("CV_MODEL_DIR", BASE_DIR / "cv_weights"))
+    CV_DEVICE = os.getenv("CV_DEVICE", "").strip()  # "cpu" / "cuda"; empty = cuda if available
+    # Load the models at start (worker or local pool) instead of on the first upload.
+    CV_WARM_UP = os.getenv("CV_WARM_UP", "true").strip().lower() in ("1", "true", "yes")
+
     # Rate Limiting
     RATELIMIT_AUTH = os.getenv("RATELIMIT_AUTH", "15/minute")
     RATELIMIT_UPLOADS = os.getenv("RATELIMIT_UPLOADS", "20/minute")
