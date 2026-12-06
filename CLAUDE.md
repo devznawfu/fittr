@@ -154,7 +154,7 @@ Current tables are marked ✅. Tables still to build are marked 🔲.
 
 | Table | Key columns | Status |
 |---|---|---|
-| `users` | `id`, `google_id` (unique), `email` (unique), `name`, `avatar_url`, `body_type`, `style_preference`, `sizes` (JSON), `onboarding_completed` | ✅ (`password_hash` removed from the model, Phase 1) |
+| `users` | `id`, `google_id` (unique), `email` (unique), `name`, `avatar_url`, `body_type`, `style_preference`, `sizes` (JSON), `onboarding_completed`, `home_location` (JSON: saved weather city `{name, country, admin1, latitude, longitude}`) | ✅ (`password_hash` removed, Phase 1; `home_location` added, Phase 2) |
 | `items` | `id`, `user_id`, `name`, `category` ∈ {upperwear, lowerwear, footwear, outerwear, accessories}, `subcategory`, `color`, `secondary_color`, `style_tags`, `season`, `weather_suitability` {min_temp, max_temp, rain_safe}, `raw_image_key`, `processed_image_key`, `embedding` vector(512), `needs_review`, `status` ∈ {processing, ready, failed}, `wear_count`, `last_worn_at` | ✅ (add `status`) |
 | `async_jobs` | `id`, `user_id`, `item_id`, `status` ∈ {queued, processing, completed, failed}, `progress`, `current_step`, `error_message` | ✅ |
 | `outfits` | `id`, `user_id`, `score`, `weather_context` (JSON), `occasion`, `status`, `is_favorite`, `created_at` | ✅ (add `score`) |
@@ -203,7 +203,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 ### Outfits (`/api/outfits`) — JWT
 | Method | Path | Contract |
 |---|---|---|
-| POST | `/generate` | `{occasion?}` → `201` `{outfit: {id, items[], score, metrics}}`. **Target:** the server fetches weather itself through the weather service, so the client cannot send fake weather |
+| POST | `/generate` | `{occasion?, lat?, lon?}` → `201` `{outfit: {id, items[], score, metrics, weather_context}}`. The server fetches the weather itself through the weather service, so the client cannot send fake weather (a `weather` field in the body is ignored). Location: `lat`/`lon` if given, else the saved city, else `400 LOCATION_REQUIRED`; weather down with nothing cached → `502` |
 | GET | `/<id>` | outfit with resolved item cards |
 | POST | `/<id>/feedback` | `{action: "accept" \| "reject" \| "worn"}` → append to `outfit_feedback` and enqueue the async preference-vector update. **Idempotent per (outfit, action)**: a retried request must not double-count `wear_count` |
 | GET / POST | `/favorites` | list / toggle |
@@ -213,7 +213,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 | Method | Path | Contract |
 |---|---|---|
 | GET | `?lat=&lon=` | → normalized `WeatherContext` (Section 7.2) |
-| GET | `/geocode?q=` | → `[{name, country, latitude, longitude}]` for the manual-city fallback in `/settings` |
+| GET | `/geocode?q=` | → `[{name, country, admin1, latitude, longitude}]` for the manual-city fallback in `/settings` |
 
 ### Status codes we use
 `200` OK · `201` created · `202` accepted (async) · `400` validation · `401` no/expired token · `403` CSRF/forbidden · `404` not found or not yours · `413` too large · `415` wrong media type · `429` rate limited · `502` upstream (Google/Open-Meteo) failed · `500` unhandled.
@@ -250,7 +250,7 @@ Data mapping is **a specification linking source fields to target fields, writte
 | request `lat`/`lon` | `location` | Geocode name if known, else "Current location" | value | |
 | (upstream timeout/5xx) | whole object | Apply default: last cached value, else `502` | — | Never invent fake weather silently |
 
-`WeatherContext` is the **one** shape used by `/api/weather`, `/api/outfits/generate` and the engine. Field names must match end to end (the current `rain_probability` vs `precipitation_mm` mismatch is a known bug, listed in COLLABORATORS.md).
+`WeatherContext` is the **one** shape used by `/api/weather`, `/api/outfits/generate` and the engine. Field names must match end to end: the engine decides rain from `is_raining`. It is defined once in `backend/app/schemas/weather.py` and also carries `description`, `latitude`, `longitude`, `fetched_at`, `is_stale` (true only when serving the last-known reading after a provider failure) and `source`. Location priority everywhere: request coordinates, then the saved `users.home_location`, then `400 LOCATION_REQUIRED`; never a default city.
 
 ### 7.3 CV pipeline output → `items`
 
