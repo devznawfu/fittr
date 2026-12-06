@@ -4,6 +4,7 @@ from flask import Blueprint, request, jsonify, g, send_file, current_app
 from app.models.base import db
 from app.models.item import Item, VALID_CATEGORIES
 from app.models.job import AsyncJob
+from app.models.outfit import OutfitItem
 from app.core.middleware import jwt_required, validate_request, rate_limit, validate_image_upload, audit_log
 from app.schemas.item import ItemUpdateSchema
 from app.services.s3_service import storage_service
@@ -233,6 +234,8 @@ def delete_item(item_id: str):
     if item.processed_image_key:
         storage_service.delete_file(item.processed_image_key)
 
+    # Remove the garment from past outfits (explicit: SQLite does not enforce FK cascades here).
+    OutfitItem.query.filter_by(item_id=item.id).delete(synchronize_session=False)
     db.session.delete(item)
     db.session.commit()
     audit_log("item_deleted", g.user_id, {"item_id": item_id})

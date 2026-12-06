@@ -125,3 +125,52 @@ def weather_stub(monkeypatch):
 
 CEBU_LOCATION = {"name": "Cebu City", "country": "Philippines", "admin1": "Central Visayas",
                  "latitude": 10.31672, "longitude": 123.89071}
+
+
+# ---------------------------------------------------------------------------
+# Wardrobe helpers: build users, items and outfits directly (no CV pipeline).
+# ---------------------------------------------------------------------------
+import itertools
+
+_item_counter = itertools.count()
+
+
+def unit(index, dim=512):
+    """A one-hot embedding: handy for predictable cosine similarities."""
+    vec = [0.0] * dim
+    vec[index] = 1.0
+    return vec
+
+
+def make_user(email="engine@fittr.dev", style=None):
+    from app.models.user import User
+    user = User(email=email, name="Engine Test", google_id=f"google-sub-{email}", style_preference=style)
+    db.session.add(user)
+    db.session.commit()
+    return user
+
+
+def make_item(user, category, color="black", lo=10, hi=30, rain_safe=True, emb=None, tags=None):
+    from app.models.item import Item
+    n = next(_item_counter)
+    item = Item(
+        user_id=user.id, name=f"{color} {category} {n}", category=category, color=color,
+        raw_image_key=f"raw/{user.id}/{n}.png",
+        weather_suitability={"min_temp": lo, "max_temp": hi, "rain_safe": rain_safe},
+        embedding=emb, style_tags=tags or [],
+    )
+    db.session.add(item)
+    db.session.commit()
+    return item
+
+
+def make_outfit(user, items, created_at=None, status="generated"):
+    from app.models.outfit import Outfit, OutfitItem, slot_for_category
+    outfit = Outfit(user_id=user.id, name="Test outfit", weather_context={}, status=status)
+    if created_at is not None:
+        outfit.created_at = created_at
+    for item in items:
+        outfit.pieces.append(OutfitItem(item_id=item.id, slot=slot_for_category(item.category)))
+    db.session.add(outfit)
+    db.session.commit()
+    return outfit

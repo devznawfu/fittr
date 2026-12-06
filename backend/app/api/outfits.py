@@ -2,7 +2,7 @@ from flask import Blueprint, request, jsonify, g
 from app.services.weather_service import WeatherError, get_current_weather, resolve_location
 from app.models.base import db
 from app.models.item import Item
-from app.models.outfit import Outfit
+from app.models.outfit import Outfit, OutfitItem, slot_for_category
 from app.models.capsule import Capsule
 from app.core.middleware import jwt_required, validate_request, audit_log
 from app.schemas.outfit import OutfitGenerateSchema, OutfitFeedbackSchema, OutfitFavoriteSchema, CapsuleGenerateSchema
@@ -50,14 +50,16 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
             }
         }), 400
 
+    pieces = Item.query.filter(Item.id.in_(result.get("item_ids", [])), Item.user_id == g.user_id).all()
     outfit = Outfit(
         user_id=g.user_id,
         name=result.get("name", "Generated Outfit"),
-        item_ids=result.get("item_ids", []),
         weather_context=weather_dict,
         occasion=result.get("occasion", "casual"),
         status="generated",
     )
+    for piece in pieces:
+        outfit.pieces.append(OutfitItem(item_id=piece.id, slot=slot_for_category(piece.category)))
     db.session.add(outfit)
     db.session.commit()
 

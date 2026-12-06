@@ -1,5 +1,7 @@
 from flask import Blueprint, jsonify, g, make_response
 from app.models.base import db
+from app.models.outfit import Outfit, OutfitFeedback, OutfitItem
+from app.models.preference import UserPreferenceVector
 from app.core.middleware import jwt_required, validate_request, audit_log
 from app.core.security import clear_refresh_cookie
 from app.schemas.user import UserUpdateSchema, OnboardingSchema
@@ -72,6 +74,14 @@ def delete_account():
     """Deletes current user account and all associated wardrobe items/outfits."""
     user = g.current_user
     user_id = user.id
+
+    # Outfit pieces, the feedback log and the taste vector go too (explicit:
+    # SQLite does not enforce FK cascades here).
+    outfit_ids = [row.id for row in Outfit.query.with_entities(Outfit.id).filter_by(user_id=user_id)]
+    if outfit_ids:
+        OutfitItem.query.filter(OutfitItem.outfit_id.in_(outfit_ids)).delete(synchronize_session=False)
+    OutfitFeedback.query.filter_by(user_id=user_id).delete(synchronize_session=False)
+    UserPreferenceVector.query.filter_by(user_id=user_id).delete(synchronize_session=False)
 
     db.session.delete(user)
     db.session.commit()
