@@ -228,10 +228,12 @@ export const itemsApi = {
 
 // 4. Outfits API
 export const outfitsApi = {
-  generateOutfit: (weather, occasion, preferred_color = null) =>
+  // The server fetches the weather itself. Send device coordinates only when
+  // the user has no saved city; otherwise the saved city is used.
+  generateOutfit: ({ occasion, preferred_color = null, lat, lon } = {}) =>
     apiRequest("/api/outfits/generate", {
       method: "POST",
-      body: JSON.stringify({ weather, occasion, preferred_color }),
+      body: JSON.stringify({ occasion, preferred_color, lat, lon }),
     }),
 
   getOutfit: (id) => apiRequest(`/api/outfits/${id}`),
@@ -267,8 +269,9 @@ export const analyticsApi = {
     apiRequest(`/api/analytics/wardrobe?window=${window}`),
 };
 
-// 6. Weather Proxy API
+// 6. Weather Proxy API (Open-Meteo, proxied and cached by our server)
 export const weatherApi = {
+  // With no coordinates the server uses the user's saved city.
   getWeather: (lat, lon) => {
     const params = new URLSearchParams();
     if (lat !== undefined && lat !== null) params.set("lat", lat);
@@ -276,5 +279,8 @@ export const weatherApi = {
     const qs = params.toString();
     return apiRequest(`/api/weather${qs ? `?${qs}` : ""}`);
   },
+
+  // City search for the manual-location setting.
+  geocode: (q) => apiRequest(`/api/weather/geocode?q=${encodeURIComponent(q)}`),
 };
 

@@ -1,4 +1,5 @@
 from flask import Blueprint, request, jsonify, g
+from app.services.weather_service import WeatherError, get_current_weather, resolve_location
 from app.models.base import db
 from app.models.item import Item
 from app.models.outfit import Outfit
@@ -26,11 +27,12 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
     AI Outfit Generation / Roulette engine.
     Analyzes user's digital wardrobe, weather context, color theory, and past feedback.
     """
-    weather_dict = validated_data.weather.model_dump() if validated_data.weather else {
-        "temperature": 22.0,
-        "condition": "Pleasant",
-        "rain_probability": 0.0
-    }
+    # Weather comes from the hub's weather service, never from the client.
+    try:
+        lat, lon, label = resolve_location(validated_data.lat, validated_data.lon, g.current_user)
+        weather_dict = get_current_weather(lat, lon, label)
+    except WeatherError as exc:
+        return jsonify({"error": {"code": exc.code, "message": exc.message}}), exc.status
 
     result = ai_engine.generate_outfit(
         user_id=g.user_id,

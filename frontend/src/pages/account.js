@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import Layout from "../components/Layout";
+import WeatherLocationSetting from "../components/WeatherLocationSetting";
 import { useAuth } from "../hooks/useAuth";
 import { userApi } from "../lib/api";
 
@@ -66,7 +67,6 @@ export default function UnifiedAccountPage() {
 
   // Settings states
   const [units, setUnits] = useState("metric");
-  const [autoLocation, setAutoLocation] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState("");
 
@@ -395,28 +395,8 @@ export default function UnifiedAccountPage() {
                     </div>
                   </div>
 
-                  {/* Weather Geolocation Permission */}
-                  <div className="py-4 flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-[#3B322C]">Weather Geolocation</span>
-                      <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                        {autoLocation
-                          ? "Synchronizing via browser geolocation proxy"
-                          : "Fixed default coordinates"}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        const next = !autoLocation;
-                        setAutoLocation(next);
-                        setSettingsMsg(next ? "Geolocation synchronization enabled." : "Geolocation disabled.");
-                        setTimeout(() => setSettingsMsg(""), 2500);
-                      }}
-                      className="text-xs text-[#85A389] font-medium hover:underline"
-                    >
-                      {autoLocation ? "Disable" : "Enable"}
-                    </button>
-                  </div>
+                  {/* Weather location: saved city or device location (CLAUDE.md section 6) */}
+                  <WeatherLocationSetting />
 
                   {/* Palette & Theme */}
                   <div className="py-4 flex items-center justify-between">

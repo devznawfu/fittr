@@ -2,8 +2,8 @@ import React, { useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import Layout from "../../components/Layout";
-import WeatherChip from "../../components/WeatherChip";
-import { useWeather } from "../../hooks/useWeather";
+import { WeatherChipView } from "../../components/WeatherChip";
+import { useWeather, LOCATION_REQUIRED } from "../../hooks/useWeather";
 import { outfitsApi } from "../../lib/api";
 
 const OCCASIONS = [
@@ -16,37 +16,27 @@ const OCCASIONS = [
 
 export default function RoulettePage() {
   const router = useRouter();
-  const { weather } = useWeather();
+  const weatherState = useWeather();
+  const { weather, coords, savedCity } = weatherState;
 
   const [occasion, setOccasion] = useState("casual");
   const [preferredColor, setPreferredColor] = useState("");
   const [mixing, setMixing] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null); // { message, code }
 
   const handleMix = async () => {
-    setError("");
+    setError(null);
     setMixing(true);
 
     try {
-      const weatherContext = weather
-        ? {
-            temperature: weather.temperature,
-            condition: weather.condition,
-            rain_probability: weather.rain_probability || 0,
-            wind_speed: weather.wind_speed_kmh || 5,
-          }
-        : {
-            temperature: 21,
-            condition: "Pleasant",
-            rain_probability: 0,
-            wind_speed: 5,
-          };
-
-      const res = await outfitsApi.generateOutfit(
-        weatherContext,
+      // No weather in the request: the server fetches it. Coordinates are sent
+      // only when there is no saved city.
+      const location = !savedCity && coords ? { lat: coords.lat, lon: coords.lon } : {};
+      const res = await outfitsApi.generateOutfit({
         occasion,
-        preferredColor || null
-      );
+        preferred_color: preferredColor || null,
+        ...location,
+      });
 
       if (res.outfit?.id) {
         router.push(`/roulette/result/${res.outfit.id}`);
@@ -54,13 +44,12 @@ export default function RoulettePage() {
         throw new Error("Outfit generator did not return an outfit ID.");
       }
     } catch (err) {
-      setError(
-        err.message ||
-          "Failed to synthesize outfit. Make sure you have at least one top and one bottom in your wardrobe!"
-      );
+      setError({ message: err.message || "Couldn't mix an outfit. Please try again.", code: err.code });
       setMixing(false);
     }
   };
+
+  const canMix = Boolean(weather) && !mixing;
 
   return (
     <Layout>
@@ -81,16 +70,22 @@ export default function RoulettePage() {
 
         {/* Live Weather Context */}
         <div className="w-full mb-8">
-          <WeatherChip />
+          <WeatherChipView state={weatherState} />
         </div>
 
         {error && (
-          <div className="w-full mb-6 p-4 rounded-xl bg-[#E27D60]/10 border border-[#E27D60]/30 text-xs text-[#E27D60] text-center">
-            <p className="font-semibold">{error}</p>
+          <div role="alert" className="w-full mb-6 p-4 rounded-xl bg-[#E27D60]/10 border border-[#E27D60]/30 text-xs text-[#3B322C] text-center">
+            <p className="font-semibold">{error.message}</p>
             <div className="mt-2">
-              <Link href="/wardrobe/upload" className="underline font-medium">
-                Add garments to your closet &rarr;
-              </Link>
+              {error.code === LOCATION_REQUIRED ? (
+                <Link href="/account?tab=settings" className="underline font-medium">
+                  Set your city &rarr;
+                </Link>
+              ) : error.code === "INSUFFICIENT_ITEMS" ? (
+                <Link href="/wardrobe/upload" className="underline font-medium">
+                  Add garments to your closet &rarr;
+                </Link>
+              ) : null}
             </div>
           </div>
         )}
@@ -122,11 +117,14 @@ export default function RoulettePage() {
         <div className="relative py-6">
           <button
             type="button"
-            disabled={mixing}
+            disabled={!canMix}
             onClick={handleMix}
+            aria-describedby={!weather ? "mix-needs-weather" : undefined}
             className={`relative group w-36 h-36 rounded-full flex flex-col items-center justify-center transition-all duration-300 border-2 ${
               mixing
                 ? "bg-[#E27D60]/20 border-[#E27D60] cursor-wait"
+                : !weather
+                ? "bg-[#3B322C]/30 border-[#3B322C]/30 cursor-not-allowed"
                 : "bg-[#E27D60] border-[#E27D60] hover:scale-105 active:scale-95"
             }`}
           >
@@ -144,8 +142,10 @@ export default function RoulettePage() {
           </button>
         </div>
 
-        <p className="text-[11px] text-[#3B322C]/40 mt-4">
-          OpenFashionCLIP vector matching + Weather adaptation active
+        <p id="mix-needs-weather" className="text-[11px] text-[#3B322C]/60 mt-4">
+          {weather
+            ? "Picks for today's weather, color harmony and your past feedback"
+            : "Mix unlocks once we have today's weather"}
         </p>
 
         {/* Capsule Planner Link */}

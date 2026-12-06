@@ -213,10 +213,9 @@ class OutfitRecommendationEngine:
         temp_c = 21.0
         is_raining = False
         if weather:
+            # WeatherContext (CLAUDE.md 7.2): rain is decided upstream as is_raining.
             temp_c = float(weather.get("temperature", 21.0))
-            rain_prob = float(weather.get("rain_probability", 0.0))
-            condition = str(weather.get("condition", "")).lower()
-            is_raining = rain_prob > 0.4 or "rain" in condition or "shower" in condition
+            is_raining = bool(weather.get("is_raining", False))
 
         # User feedback weights with exponential time-decay
         from datetime import datetime, timezone

@@ -6,6 +6,33 @@ from app.config import Config, DEV_ONLY_SECRET_PREFIX
 from app.models.base import db
 from app.core.middleware import register_error_handlers
 from app.services.s3_service import storage_service
+from app.services.cache import cache
+
+def _add_missing_columns(conn, logger):
+    """
+    create_all() creates missing tables but never adds columns to tables that
+    already exist. When a model gains a nullable column, add it here so an
+    existing database (SQLite or Postgres) keeps working without a manual
+    migration. Non-nullable columns are skipped and logged: those need a real
+    migration with a default.
+    """
+    from sqlalchemy import inspect
+
+    inspector = inspect(conn)
+    existing_tables = set(inspector.get_table_names())
+    for table in db.metadata.sorted_tables:
+        if table.name not in existing_tables:
+            continue
+        existing_cols = {c["name"] for c in inspector.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in existing_cols:
+                continue
+            if not col.nullable:
+                logger.warning(f"Schema: {table.name}.{col.name} is missing and not nullable; add it manually.")
+                continue
+            col_type = col.type.compile(conn.dialect)
+            conn.exec_driver_sql(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {col_type}')
+            logger.info(f"Schema: added column {table.name}.{col.name} ({col_type})")
 
 def _require_production_secrets(app):
     """In production, refuse to start with a missing or dev-only secret."""
@@ -42,6 +69,7 @@ def create_app(config_class=Config):
     # 2. Initialize Extensions
     db.init_app(app)
     storage_service.init_app(app)
+    cache.init_app(app)
     register_error_handlers(app)
 
     # 3. Register API Blueprints
@@ -100,24 +128,11 @@ def create_app(config_class=Config):
                 conn.execute(text("SELECT pg_advisory_xact_lock(724011)"))
                 conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
                 db.metadata.create_all(bind=conn)
+                _add_missing_columns(conn, app.logger)
         else:
             db.create_all()
-
-        # Auto-migrate SQLite schema if new model columns were introduced in development
-        if "sqlite" in app.config.get("SQLALCHEMY_DATABASE_URI", ""):
-            try:
-                from sqlalchemy import text
-                for table_name, table in db.metadata.tables.items():
-                    res = db.session.execute(text(f"PRAGMA table_info({table_name});")).fetchall()
-                    existing_cols = {row[1] for row in res}
-                    for col in table.columns:
-                        if col.name not in existing_cols:
-                            col_type = col.type.compile(db.engine.dialect)
-                            db.session.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col.name} {col_type};"))
-                db.session.commit()
-            except Exception as e:
-                db.session.rollback()
-                app.logger.warning(f"SQLite auto-migration notice: {e}")
+            with db.engine.begin() as conn:
+                _add_missing_columns(conn, app.logger)
 
     return app
 

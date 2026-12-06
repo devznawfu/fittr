@@ -23,6 +23,11 @@ class User(db.Model):
     sizes: Mapped[dict] = mapped_column(JSON, default=dict)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False)
 
+    # Saved weather location chosen in Settings (manual-city fallback):
+    # {"name", "country", "admin1", "latitude", "longitude"}. When set, it is
+    # used instead of the device's location.
+    home_location: Mapped[dict] = mapped_column(JSON, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
@@ -44,6 +49,7 @@ class User(db.Model):
             "style_preference": self.style_preference,
             "sizes": self.sizes or {},
             "onboarding_completed": self.onboarding_completed,
+            "home_location": self.home_location,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

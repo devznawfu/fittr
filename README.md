@@ -40,12 +40,11 @@ Each box runs as its own container (`docker-compose.yml`). Without Docker, the b
 - Security middleware: CORS, rate limiting, JWT, request validation, real file-type checks on uploads, one error shape, audit log
 - Ownership checks on every item, outfit, job and capsule query (user B gets `404` on user A's data)
 - Private images through expiring signed URLs
-- Weather through the server-side Open-Meteo proxy
+- Weather through the server-side Open-Meteo proxy: login required, cached 10 minutes per location, city search and a saved city in Settings, and no made-up weather when the location or the provider is unavailable
 - Outfit generation and accept / reject / worn feedback
 
 **Not yet done (planned)**
 - **Garment recognition is a heuristic stand-in.** SAM2 (background removal) and OpenFashionCLIP (type + embedding) are the planned pretrained models but are **not installed yet**. The current worker uses simple image rules. (Phase 4)
-- **Weather:** no cache or city lookup yet, and it silently defaults to New York if location is denied. (Phase 2)
 - **Recommender:** works, but doesn't yet use the planned pgvector search and preference vector. (Phase 3)
 - **Guided capture camera** and the **"Thrift Zine" visual redesign** are designed, not built. (Phases 4b, 4c)
 

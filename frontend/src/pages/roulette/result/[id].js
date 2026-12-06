@@ -114,9 +114,13 @@ export default function RouletteResultPage() {
           </h1>
           <div className="flex items-center justify-center space-x-2 text-xs text-[#3B322C]/60 mt-2">
             <span>
-              {outfit.weather_context?.temperature
-                ? `${Math.round(outfit.weather_context.temperature)}°C • ${outfit.weather_context.condition || "Pleasant"}`
-                : "Weather Adaptive"}
+              {typeof outfit.weather_context?.temperature === "number"
+                ? [
+                    `${Math.round(outfit.weather_context.temperature)}°C`,
+                    outfit.weather_context.condition,
+                    outfit.weather_context.location,
+                  ].filter(Boolean).join(" • ")
+                : "Weather not recorded"}
             </span>
           </div>
         </div>
