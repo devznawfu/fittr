@@ -34,8 +34,11 @@ services:
       retries: 5
 
   # 3. MinIO S3-Compatible Object Storage (optional local S3)
+  # MinIO stopped publishing free images on Docker Hub (minio/minio) and Quay,
+  # so we use Chainguard's free build. It only publishes "latest", so it is
+  # pinned by digest for reproducible builds. It runs as non-root (uid 65532).
   minio:
-    image: minio/minio:RELEASE.2024-05-10T01-41-38Z
+    image: cgr.dev/chainguard/minio@sha256:7cba7a29c46ea160cf4680fec4071732fb46837c2ef403bd322cd8ed8a7c2589
     container_name: fittr-minio
     restart: unless-stopped
     ports:

@@ -76,15 +76,18 @@ def create_app(config_class=Config):
         except Exception as e:
             app.logger.warning(f"Could not register SQLite PRAGMA listener: {e}")
 
-        # Enable pgvector extension if on postgresql
         if "postgresql" in app.config.get("SQLALCHEMY_DATABASE_URI", ""):
-            try:
-                from sqlalchemy import text
-                db.session.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
-                db.session.commit()
-            except Exception as e:
-                app.logger.warning(f"Could not enable pgvector extension automatically: {e}")
-        db.create_all()
+            # Several processes start at once (gunicorn workers, the Celery worker)
+            # and all run this on an empty database. A transaction-level advisory
+            # lock makes them take turns, so only the first one creates the
+            # pgvector extension and the tables; the rest find them already there.
+            from sqlalchemy import text
+            with db.engine.begin() as conn:
+                conn.execute(text("SELECT pg_advisory_xact_lock(724011)"))
+                conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+                db.metadata.create_all(bind=conn)
+        else:
+            db.create_all()
 
         # Auto-migrate SQLite schema if new model columns were introduced in development
         if "sqlite" in app.config.get("SQLALCHEMY_DATABASE_URI", ""):
