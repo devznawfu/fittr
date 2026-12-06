@@ -85,7 +85,7 @@ If the frontend called Google, Open-Meteo, the database and the worker directly,
 | 3 | JWT auth | Validate the bearer token and attach `g.user_id`. Applies to all `/api/*` except `/api/auth/*` and `/api/health` | `@jwt_required` |
 | 4 | Request validation | Pydantic schema check before the handler runs | `@validate_request(Schema)` |
 | 5 | File upload guard | Sniff the real image type (not the extension), cap the size, check dimensions | `validate_image_upload()` |
-| 6 | Async job dispatcher | Hand CV work to the queue; never run inference on a request thread | `dispatch_cv_pipeline()` |
+| 6 | Async job dispatcher | Hand CV and preference-vector work to the queue (Celery when `USE_CELERY`, else a local thread pool); never run it on a request thread | `tasks/dispatch.py::dispatch()`, via `dispatch_cv_pipeline()` and `dispatch_preference_update()` |
 | 7 | Error handler | Uniform JSON error shape; no stack traces in responses | `register_error_handlers()` |
 | 8 | Audit log | Structured log line for auth events and item mutations | `audit_log()` |
 
