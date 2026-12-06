@@ -6,8 +6,6 @@ import requests
 from app.models.base import db
 from app.models.user import User
 from app.core.security import (
-    hash_password,
-    verify_password,
     create_access_token,
     create_refresh_token,
     decode_token,
@@ -16,86 +14,9 @@ from app.core.security import (
     generate_oauth_state,
     verify_oauth_state,
 )
-from app.core.middleware import validate_request, rate_limit, audit_log
-from app.schemas.auth import (
-    RegisterSchema,
-    LoginSchema,
-    RefreshTokenSchema,
-    ForgotPasswordSchema,
-    ResetPasswordSchema,
-)
+from app.core.middleware import rate_limit, audit_log
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
-
-# In-memory store for demo password reset tokens: token -> {email, expires}
-PASSWORD_RESET_TOKENS = {}
-
-@auth_bp.route("/register", methods=["POST"])
-@rate_limit(max_requests=10, window_seconds=60)
-@validate_request(RegisterSchema)
-def register(validated_data: RegisterSchema):
-    """Registers a new user with email and password."""
-    email = validated_data.email.lower().strip()
-    existing_user = User.query.filter_by(email=email).first()
-    if existing_user:
-        return jsonify({
-            "error": {
-                "code": "USER_ALREADY_EXISTS",
-                "message": "An account with this email address already exists."
-            }
-        }), 400
-
-    hashed_pw = hash_password(validated_data.password)
-    user = User(
-        email=email,
-        password_hash=hashed_pw,
-        name=validated_data.name or email.split("@")[0],
-    )
-    db.session.add(user)
-    db.session.commit()
-
-    access_token = create_access_token(user.id, user.email)
-    refresh_token = create_refresh_token(user.id)
-
-    audit_log("user_registered", user.id, {"email": email})
-
-    response = make_response(jsonify({
-        "message": "Account created successfully.",
-        "access_token": access_token,
-        "user": user.to_dict()
-    }), 201)
-    set_refresh_cookie(response, refresh_token)
-    return response
-
-@auth_bp.route("/login", methods=["POST"])
-@rate_limit(max_requests=15, window_seconds=60)
-@validate_request(LoginSchema)
-def login(validated_data: LoginSchema):
-    """Authenticates user and returns access token + sets HttpOnly refresh cookie."""
-    email = validated_data.email.lower().strip()
-    user = User.query.filter_by(email=email).first()
-
-    if not user or not user.password_hash or not verify_password(validated_data.password, user.password_hash):
-        audit_log("login_failed", None, {"email": email})
-        return jsonify({
-            "error": {
-                "code": "INVALID_CREDENTIALS",
-                "message": "Invalid email or password."
-            }
-        }), 401
-
-    access_token = create_access_token(user.id, user.email)
-    refresh_token = create_refresh_token(user.id)
-
-    audit_log("login_success", user.id, {"email": email})
-
-    response = make_response(jsonify({
-        "message": "Login successful.",
-        "access_token": access_token,
-        "user": user.to_dict()
-    }), 200)
-    set_refresh_cookie(response, refresh_token)
-    return response
 
 @auth_bp.route("/refresh", methods=["POST"])
 @rate_limit(max_requests=30, window_seconds=60)
@@ -315,50 +236,3 @@ def google_callback():
     }), 200)
     set_refresh_cookie(response, refresh_token)
     return response
-
-@auth_bp.route("/forgot-password", methods=["POST"])
-@rate_limit(max_requests=5, window_seconds=60)
-@validate_request(ForgotPasswordSchema)
-def forgot_password(validated_data: ForgotPasswordSchema):
-    """Sends recovery token for password reset."""
-    email = validated_data.email.lower().strip()
-    user = User.query.filter_by(email=email).first()
-
-    # Always return 200 to prevent user enumeration
-    token = secrets.token_urlsafe(32)
-    PASSWORD_RESET_TOKENS[token] = {
-        "email": email,
-        "expires": int(secrets.time.time()) + 1800  # 30 min
-    }
-
-    audit_log("forgot_password_requested", user.id if user else None, {"email": email})
-    return jsonify({
-        "message": "If an account exists with this email, recovery instructions have been sent.",
-        "dev_reset_token": token  # Included for convenient demo / capstone testing
-    }), 200
-
-@auth_bp.route("/reset-password", methods=["POST"])
-@rate_limit(max_requests=5, window_seconds=60)
-@validate_request(ResetPasswordSchema)
-def reset_password(validated_data: ResetPasswordSchema):
-    """Resets password with valid recovery token."""
-    entry = PASSWORD_RESET_TOKENS.get(validated_data.token)
-    if not entry or entry["expires"] < int(secrets.time.time()):
-        return jsonify({
-            "error": {
-                "code": "INVALID_RESET_TOKEN",
-                "message": "Reset token is invalid or has expired."
-            }
-        }), 400
-
-    email = entry["email"]
-    user = User.query.filter_by(email=email).first()
-    if not user:
-        return jsonify({"error": {"code": "USER_NOT_FOUND", "message": "User not found."}}), 404
-
-    user.password_hash = hash_password(validated_data.new_password)
-    db.session.commit()
-    del PASSWORD_RESET_TOKENS[validated_data.token]
-
-    audit_log("password_reset_success", user.id, {"email": email})
-    return jsonify({"message": "Password reset successfully. You may now log in."}), 200

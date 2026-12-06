@@ -1,48 +1,19 @@
 import json
 
-def test_register_success(client):
-    res = client.post("/api/auth/register", json={
-        "email": "newuser@fittr.dev",
-        "password": "SecurePassword123!",
-        "name": "Alex Student"
-    })
-    assert res.status_code == 201
-    data = res.get_json()
-    assert "access_token" in data
-    assert data["user"]["email"] == "newuser@fittr.dev"
-    assert "refresh_token" in res.headers.get("Set-Cookie", "")
+import pytest
 
-def test_register_duplicate(client):
-    payload = {"email": "dup@fittr.dev", "password": "Password123!"}
-    res1 = client.post("/api/auth/register", json=payload)
-    assert res1.status_code == 201
-    res2 = client.post("/api/auth/register", json=payload)
-    assert res2.status_code == 400
-    assert res2.get_json()["error"]["code"] == "USER_ALREADY_EXISTS"
 
-def test_login_success(client):
-    client.post("/api/auth/register", json={
-        "email": "loginuser@fittr.dev",
-        "password": "Password123!"
-    })
-    res = client.post("/api/auth/login", json={
-        "email": "loginuser@fittr.dev",
-        "password": "Password123!"
-    })
-    assert res.status_code == 200
-    assert "access_token" in res.get_json()
+@pytest.mark.parametrize("path", [
+    "/api/auth/register",
+    "/api/auth/login",
+    "/api/auth/forgot-password",
+    "/api/auth/reset-password",
+])
+def test_password_endpoints_are_gone(client, path):
+    """Sign-in is Google-only (CLAUDE.md section 3.1)."""
+    res = client.post(path, json={"email": "a@fittr.dev", "password": "Password123!"})
+    assert res.status_code == 404
 
-def test_login_invalid_password(client):
-    client.post("/api/auth/register", json={
-        "email": "badpw@fittr.dev",
-        "password": "Password123!"
-    })
-    res = client.post("/api/auth/login", json={
-        "email": "badpw@fittr.dev",
-        "password": "WrongPassword!"
-    })
-    assert res.status_code == 401
-    assert res.get_json()["error"]["code"] == "INVALID_CREDENTIALS"
 
 def test_google_auth_url(client):
     res = client.get("/api/auth/google")
