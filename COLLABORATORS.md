@@ -233,7 +233,7 @@ _Last updated: 2026-12-06. Branch: `docs/collaborator-guides`._
 | 3 | Forgot-password returns the reset token in the response | Anyone can reset anyone's password | 1 |
 | 4 | Password reset crashes (`secrets.time` doesn't exist) | 500 error | 1 (removed with #1) |
 | 5 | Google's ID token is not verified (the userinfo endpoint is used instead) | Spec requires signature + audience checks | 1 |
-| 6 | SQLite temp files (`fittr.db-wal`, `-shm`) are committed | May contain real data; repo noise | 0 |
+| 6 | ~~SQLite temp files (`fittr.db-wal`, `-shm`) are committed~~ **Fixed:** untracked and ignored (still in old history) | May contain real data; repo noise | 0 |
 | 7 | `/api/weather` needs no login, has no cache, no geocoding; Fog maps to "Pleasant" | Open proxy; slower; manual-city fallback missing | 2 |
 | 8 | `rain_probability` vs `precipitation_mm` mismatch (Section 5) | Rain never reaches the engine as data | 2 |
 | 9 | The recommender loops in Python instead of a pgvector query; no `preference_vector`, `outfit_items` or `outfit_feedback` tables | Doesn't match the locked algorithm | 3 |
