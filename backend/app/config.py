@@ -4,9 +4,19 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+IS_PRODUCTION = os.getenv("FLASK_ENV") == "production"
+
+# Secrets come from the environment (CLAUDE.md section 11). These fallbacks
+# exist only so local dev runs with zero setup; they are never used in
+# production: create_app() refuses to start if a secret is missing or still
+# starts with "dev-only-".
+DEV_ONLY_SECRET_PREFIX = "dev-only-"
+_DEV_SECRET_KEY = DEV_ONLY_SECRET_PREFIX + "insecure-secret-key"
+_DEV_JWT_SECRET_KEY = DEV_ONLY_SECRET_PREFIX + "insecure-jwt-secret-key"
+
 class Config:
-    SECRET_KEY = os.getenv("SECRET_KEY", "fittr-super-secret-development-key-2026")
-    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "fittr-jwt-secret-key-production-grade")
+    SECRET_KEY = os.getenv("SECRET_KEY") or ("" if IS_PRODUCTION else _DEV_SECRET_KEY)
+    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY") or ("" if IS_PRODUCTION else _DEV_JWT_SECRET_KEY)
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=int(os.getenv("JWT_ACCESS_EXPIRES_MINUTES", "15")))
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=int(os.getenv("JWT_REFRESH_EXPIRES_DAYS", "7")))
 
