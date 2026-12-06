@@ -281,8 +281,8 @@ export default function UnifiedAccountPage() {
                       <span className="font-semibold text-[#3B322C]">Connected Identity</span>
                       <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
                         {user?.google_connected
-                          ? "Google OAuth 2.0 active"
-                          : "Email & password credential"}
+                          ? `Signed in with Google${user?.email ? ` as ${user.email}` : ""}`
+                          : "Google account not linked. Sign out and sign in with Google."}
                       </p>
                     </div>
                     <span className="text-[10px] text-[#85A389] font-medium bg-[#85A389]/15 px-2 py-0.5 rounded-full">

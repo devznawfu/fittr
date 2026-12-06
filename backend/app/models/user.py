@@ -13,7 +13,6 @@ class User(db.Model):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=True)
     google_id: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(120), nullable=True)
     avatar_url: Mapped[str] = mapped_column(String(500), nullable=True)
@@ -49,7 +48,6 @@ class User(db.Model):
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
         if include_sensitive:
-            data["has_password"] = bool(self.password_hash)
             data["google_connected"] = bool(self.google_id)
         return data
 

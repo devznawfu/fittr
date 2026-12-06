@@ -1,71 +1,239 @@
-import json
+import time
 
-def test_register_success(client):
-    res = client.post("/api/auth/register", json={
-        "email": "newuser@fittr.dev",
-        "password": "SecurePassword123!",
-        "name": "Alex Student"
-    })
-    assert res.status_code == 201
-    data = res.get_json()
-    assert "access_token" in data
-    assert data["user"]["email"] == "newuser@fittr.dev"
-    assert "refresh_token" in res.headers.get("Set-Cookie", "")
+import jwt
+import pytest
+import requests
+from cryptography.hazmat.primitives.asymmetric import rsa
 
-def test_register_duplicate(client):
-    payload = {"email": "dup@fittr.dev", "password": "Password123!"}
-    res1 = client.post("/api/auth/register", json=payload)
-    assert res1.status_code == 201
-    res2 = client.post("/api/auth/register", json=payload)
-    assert res2.status_code == 400
-    assert res2.get_json()["error"]["code"] == "USER_ALREADY_EXISTS"
+from app.core.security import generate_oauth_state, verify_oauth_state
+from app.models.base import db
+from app.models.user import User
 
-def test_login_success(client):
-    client.post("/api/auth/register", json={
-        "email": "loginuser@fittr.dev",
-        "password": "Password123!"
-    })
-    res = client.post("/api/auth/login", json={
-        "email": "loginuser@fittr.dev",
-        "password": "Password123!"
-    })
-    assert res.status_code == 200
-    assert "access_token" in res.get_json()
 
-def test_login_invalid_password(client):
-    client.post("/api/auth/register", json={
-        "email": "badpw@fittr.dev",
-        "password": "Password123!"
-    })
-    res = client.post("/api/auth/login", json={
-        "email": "badpw@fittr.dev",
-        "password": "WrongPassword!"
-    })
-    assert res.status_code == 401
-    assert res.get_json()["error"]["code"] == "INVALID_CREDENTIALS"
+@pytest.mark.parametrize("path", [
+    "/api/auth/register",
+    "/api/auth/login",
+    "/api/auth/forgot-password",
+    "/api/auth/reset-password",
+])
+def test_password_endpoints_are_gone(client, path):
+    """Sign-in is Google-only (CLAUDE.md section 3.1)."""
+    res = client.post(path, json={"email": "a@fittr.dev", "password": "Password123!"})
+    assert res.status_code == 404
 
-def test_google_auth_url(client):
+
+# ---------------------------------------------------------------------------
+# Google sign-in (External API #1). Tests sign their own ID tokens with a
+# throwaway RSA key and stub Google's token endpoint: no network access.
+# ---------------------------------------------------------------------------
+
+CLIENT_ID = "test-client-id.apps.googleusercontent.com"
+_GOOGLE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+_OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def make_id_token(key=_GOOGLE_KEY, **overrides):
+    now = int(time.time())
+    claims = {
+        "iss": "https://accounts.google.com",
+        "aud": CLIENT_ID,
+        "sub": "google-sub-123",
+        "email": "alex@example.com",
+        "email_verified": True,
+        "name": "Alex Rivera",
+        "picture": "https://lh3.googleusercontent.com/a/alex.png",
+        "iat": now,
+        "exp": now + 3600,
+    }
+    claims.update(overrides)
+    claims = {k: v for k, v in claims.items() if v is not None}
+    return jwt.encode(claims, key, algorithm="RS256", headers={"kid": "test-kid"})
+
+
+class FakeTokenResponse:
+    def __init__(self, status_code=200, payload=None):
+        self.status_code = status_code
+        self.ok = status_code < 400
+        self._payload = payload if payload is not None else {}
+
+    def json(self):
+        return self._payload
+
+
+@pytest.fixture
+def google_env(client, monkeypatch):
+    """Configures Google credentials and stubs Google's token endpoint + JWKS.
+
+    Set google_env["response"] to control what the token endpoint returns.
+    """
+    from app.core import google_oidc
+
+    monkeypatch.setitem(client.application.config, "GOOGLE_CLIENT_ID", CLIENT_ID)
+    monkeypatch.setitem(client.application.config, "GOOGLE_CLIENT_SECRET", "test-secret")
+    state = {"response": FakeTokenResponse(200, {"id_token": make_id_token()}), "calls": []}
+
+    def fake_post(url, data=None, timeout=None, **kwargs):
+        state["calls"].append({"url": url, "data": data, "timeout": timeout})
+        resp = state["response"]
+        if isinstance(resp, Exception):
+            raise resp
+        return resp
+
+    monkeypatch.setattr(google_oidc.requests, "post", fake_post)
+    monkeypatch.setattr(google_oidc, "get_signing_key", lambda token: _GOOGLE_KEY.public_key())
+    return state
+
+
+def _sign_in(client, code="auth-code"):
+    state = client.get("/api/auth/google").get_json()["state"]
+    return client.get(f"/api/auth/google/callback?code={code}&state={state}")
+
+
+def test_google_not_configured_returns_503(client):
     res = client.get("/api/auth/google")
-    assert res.status_code == 200
-    assert "authorization_url" in res.get_json()
-    assert "state" in res.get_json()
+    assert res.status_code == 503
+    assert res.get_json()["error"]["code"] == "GOOGLE_NOT_CONFIGURED"
 
-def test_google_auth_real_oauth_url_and_missing_code(client, monkeypatch):
-    monkeypatch.setitem(client.application.config, "GOOGLE_CLIENT_ID", "test-google-client-id")
-    monkeypatch.setitem(client.application.config, "GOOGLE_CLIENT_SECRET", "test-google-client-secret")
-    monkeypatch.setitem(client.application.config, "GOOGLE_REDIRECT_URI", "http://localhost:3000/auth/callback")
+    # The old mock shortcut must not sign anyone in.
+    cb = client.get("/api/auth/google/callback?mock_google=true&email=victim@fittr.dev&state=x")
+    assert cb.status_code == 503
+    assert User.query.count() == 0
 
+
+def test_google_auth_url(client, google_env):
     res = client.get("/api/auth/google")
     assert res.status_code == 200
     data = res.get_json()
     assert data["authorization_url"].startswith("https://accounts.google.com/o/oauth2/v2/auth?")
-    assert "client_id=test-google-client-id" in data["authorization_url"]
+    assert f"client_id={CLIENT_ID}" in data["authorization_url"]
+    assert "scope=openid+email+profile" in data["authorization_url"]
     assert "mock_google" not in data["authorization_url"]
+    assert "mode" not in data
+    assert verify_oauth_state(data["state"])
 
-    # Missing code with valid state must return 400 MISSING_OAUTH_CODE
-    cb_res = client.get(f"/api/auth/google/callback?state={data['state']}&mock_google=false")
-    assert cb_res.status_code == 400
-    assert cb_res.get_json()["error"]["code"] == "MISSING_OAUTH_CODE"
+
+def test_callback_rejects_bad_state(client, google_env):
+    res = client.get("/api/auth/google/callback?code=abc&state=1:2:forged")
+    assert res.status_code == 403
+    assert res.get_json()["error"]["code"] == "CSRF_DETECTED"
+    assert google_env["calls"] == []
+
+
+def test_callback_missing_code(client, google_env):
+    state = client.get("/api/auth/google").get_json()["state"]
+    res = client.get(f"/api/auth/google/callback?state={state}")
+    assert res.status_code == 400
+    assert res.get_json()["error"]["code"] == "MISSING_OAUTH_CODE"
+
+
+def test_sign_in_creates_user_with_mapping(client, google_env):
+    google_env["response"] = FakeTokenResponse(200, {"id_token": make_id_token(
+        email="  Alex.Rivera@Example.COM ", name=None,
+    )})
+    res = _sign_in(client, code="the-code")
+    assert res.status_code == 200, res.get_json()
+    data = res.get_json()
+
+    # Server-side exchange sent the code and our secret, with the 10 s timeout.
+    call = google_env["calls"][0]
+    assert call["url"] == "https://oauth2.googleapis.com/token"
+    assert call["data"]["code"] == "the-code"
+    assert call["data"]["client_secret"] == "test-secret"
+    assert call["timeout"] == 10
+
+    user = User.query.one()
+    assert user.google_id == "google-sub-123"
+    assert user.email == "alex.rivera@example.com"           # trim + lowercase
+    assert user.name == "alex.rivera"                         # default: email local part
+    assert user.avatar_url == "https://lh3.googleusercontent.com/a/alex.png"
+    assert user.onboarding_completed is False
+    assert data["user"]["onboarding_completed"] is False
+    assert "refresh_token" in res.headers.get("Set-Cookie", "")
+
+    me = client.get("/api/users/me", headers={"Authorization": f"Bearer {data['access_token']}"})
+    assert me.status_code == 200
+    assert me.get_json()["user"]["google_connected"] is True
+    assert "has_password" not in me.get_json()["user"]
+
+
+def test_returning_user_matched_by_sub_keeps_edited_avatar(client, google_env):
+    db.session.add(User(google_id="google-sub-123", email="alex@example.com",
+                        name="Alex", avatar_url="https://my.own/avatar.png"))
+    db.session.commit()
+
+    google_env["response"] = FakeTokenResponse(200, {"id_token": make_id_token(
+        picture="https://lh3.googleusercontent.com/a/new.png",
+    )})
+    res = _sign_in(client)
+    assert res.status_code == 200
+    assert User.query.count() == 1
+    assert User.query.one().avatar_url == "https://my.own/avatar.png"  # user's choice wins
+
+
+def test_existing_email_row_gets_linked(client, google_env):
+    db.session.add(User(email="alex@example.com", name="Alex"))
+    db.session.commit()
+
+    res = _sign_in(client)
+    assert res.status_code == 200
+    user = User.query.one()
+    assert user.google_id == "google-sub-123"
+
+
+def test_email_linked_to_other_google_account_conflicts(client, google_env):
+    db.session.add(User(email="alex@example.com", google_id="someone-else"))
+    db.session.commit()
+
+    res = _sign_in(client)
+    assert res.status_code == 409
+    assert res.get_json()["error"]["code"] == "ACCOUNT_CONFLICT"
+
+
+@pytest.mark.parametrize("token_kwargs", [
+    {"aud": "another-app.apps.googleusercontent.com"},
+    {"iss": "https://evil.example.com"},
+    {"exp": int(time.time()) - 60},
+    {"key": _OTHER_KEY},                 # not signed by Google
+    {"sub": None},
+], ids=["wrong-aud", "wrong-iss", "expired", "bad-signature", "no-sub"])
+def test_invalid_id_token_is_rejected(client, google_env, token_kwargs):
+    google_env["response"] = FakeTokenResponse(200, {"id_token": make_id_token(**token_kwargs)})
+    res = _sign_in(client)
+    assert res.status_code == 401
+    assert res.get_json()["error"]["code"] == "INVALID_ID_TOKEN"
+    assert User.query.count() == 0
+
+
+def test_unverified_email_is_rejected(client, google_env):
+    google_env["response"] = FakeTokenResponse(200, {"id_token": make_id_token(email_verified=False)})
+    res = _sign_in(client)
+    assert res.status_code == 403
+    assert res.get_json()["error"]["code"] == "EMAIL_NOT_VERIFIED"
+    assert User.query.count() == 0
+
+
+@pytest.mark.parametrize("response,status,code", [
+    (FakeTokenResponse(400, {"error": "invalid_grant"}), 400, "OAUTH_EXCHANGE_FAILED"),
+    (FakeTokenResponse(503), 502, "OAUTH_UPSTREAM_ERROR"),
+    (requests.Timeout("timed out"), 502, "OAUTH_UPSTREAM_ERROR"),
+    (FakeTokenResponse(200, {"access_token": "no-id-token"}), 401, "INVALID_ID_TOKEN"),
+], ids=["code-rejected", "google-5xx", "timeout", "no-id-token"])
+def test_token_exchange_failures(client, google_env, response, status, code):
+    google_env["response"] = response
+    res = _sign_in(client)
+    assert res.status_code == status
+    assert res.get_json()["error"]["code"] == code
+    assert User.query.count() == 0
+
+
+def test_oauth_state_tamper_and_expiry(app):
+    state = generate_oauth_state()
+    assert verify_oauth_state(state)
+    ts, nonce, sig = state.split(":")
+    assert not verify_oauth_state(f"{ts}:{nonce}x:{sig}")
+    assert not verify_oauth_state(f"{int(ts) - 601}:{nonce}:{sig}")
+    assert not verify_oauth_state("garbage")
+
 
 def test_user_onboarding(client, auth_headers):
     res = client.post("/api/users/me/onboarding", headers=auth_headers, json={

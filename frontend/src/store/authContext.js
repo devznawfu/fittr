@@ -31,18 +31,14 @@ export function AuthProvider({ children }) {
     }
   }, [refreshUser]);
 
-  const login = async (email, password) => {
-    const data = await authApi.login(email, password);
-    setStoredAccessToken(data.access_token);
-    setUser(data.user);
-    return data;
-  };
-
-  const register = async (email, password, name) => {
-    const data = await authApi.register(email, password, name);
-    setStoredAccessToken(data.access_token);
-    setUser(data.user);
-    return data;
+  // Sign-in is Google-only: ask our API for Google's consent URL and go there.
+  // Google redirects back to /auth/callback, which finishes the sign-in.
+  const signInWithGoogle = async () => {
+    const data = await authApi.getGoogleAuthUrl();
+    if (!data.authorization_url) {
+      throw new Error("Could not start Google sign-in.");
+    }
+    window.location.href = data.authorization_url;
   };
 
   const logout = async () => {
@@ -64,8 +60,7 @@ export function AuthProvider({ children }) {
       value={{
         user,
         loading,
-        login,
-        register,
+        signInWithGoogle,
         logout,
         updateUser,
         refreshUser,

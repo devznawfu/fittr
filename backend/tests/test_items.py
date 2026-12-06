@@ -52,7 +52,7 @@ def test_items_list_and_filter(client, auth_headers):
     assert filter_res.status_code == 200
     assert len(filter_res.get_json()["items"]) >= 1
 
-def test_idor_protection_on_items(client, auth_headers):
+def test_idor_protection_on_items(client, auth_headers, make_auth_headers):
     # Create item for User A
     img_buf = create_test_image()
     up_res = client.post(
@@ -63,13 +63,8 @@ def test_idor_protection_on_items(client, auth_headers):
     )
     item_id = up_res.get_json()["item_id"]
 
-    # Register User B
-    b_res = client.post("/api/auth/register", json={
-        "email": "userb@fittr.dev",
-        "password": "Password123!"
-    })
-    token_b = b_res.get_json()["access_token"]
-    headers_b = {"Authorization": f"Bearer {token_b}", "Content-Type": "application/json"}
+    # User B
+    headers_b = make_auth_headers(email="userb@fittr.dev", name="User B")
 
     # User B attempts to access User A's item -> Must return 404 (IDOR prevention)
     idor_res = client.get(f"/api/items/{item_id}", headers=headers_b)

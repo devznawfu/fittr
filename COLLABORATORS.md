@@ -208,9 +208,9 @@ Practise answering these out loud in 2–3 sentences each.
 
 ## 7. Development status
 
-_Last updated: 2026-12-06. Branch: `docs/collaborator-guides`._
+_Last updated: 2026-12-06. Branch: `feat/google-only-auth`._
 
-**Test suite:** `pytest` → **24 passed** (backend, run 2026-12-06 on the current code).
+**Test suite:** `pytest` → **45 passed** (backend, run 2026-12-06 on the current code).
 
 ### ✅ Done (from the initial scaffold)
 
@@ -220,6 +220,7 @@ _Last updated: 2026-12-06. Branch: `docs/collaborator-guides`._
 - IDOR protection on every item/outfit/job/capsule query
 - Private images through expiring signed URLs
 - Weather proxy to Open-Meteo (server-side)
+- **Google-only sign-in (Phase 1):** the server exchanges Google's code and verifies the ID token (signature, `aud`, `iss`, `exp`, `email_verified`) before mapping the claims onto `users`. No password endpoints, no mock bypass
 - Accept / reject / worn feedback, with wear counting
 - Docker Compose stack: Postgres+pgvector, Redis, MinIO, API, worker, frontend
 - Hookify git guardrails (`.claude/`), plus this file and CLAUDE.md
@@ -228,18 +229,18 @@ _Last updated: 2026-12-06. Branch: `docs/collaborator-guides`._
 
 | # | Problem | Why it matters | Phase |
 |---|---|---|---|
-| 1 | Email/password login still exists, but the team decided **Google-only** | Contradicts the spec; it's also where the bugs below live | 1 |
-| 2 | A "mock Google" shortcut lets anyone sign in as any email | Account takeover | 1 |
-| 3 | Forgot-password returns the reset token in the response | Anyone can reset anyone's password | 1 |
-| 4 | Password reset crashes (`secrets.time` doesn't exist) | 500 error | 1 (removed with #1) |
-| 5 | Google's ID token is not verified (the userinfo endpoint is used instead) | Spec requires signature + audience checks | 1 |
+| 1 | ~~Email/password login still exists~~ **Fixed:** removed (endpoints, schemas, hashing, `password_hash`, login form) | Contradicted the spec | 1 |
+| 2 | ~~A "mock Google" shortcut lets anyone sign in as any email~~ **Fixed:** removed; without Google credentials sign-in returns `503 GOOGLE_NOT_CONFIGURED` | Account takeover | 1 |
+| 3 | ~~Forgot-password returns the reset token in the response~~ **Fixed:** endpoint removed | Anyone could reset anyone's password | 1 |
+| 4 | ~~Password reset crashes (`secrets.time` doesn't exist)~~ **Fixed:** endpoint removed | 500 error | 1 |
+| 5 | ~~Google's ID token is not verified~~ **Fixed:** verified against Google's keys (`backend/app/core/google_oidc.py`); userinfo call removed | Spec requires signature + audience checks | 1 |
 | 6 | ~~SQLite temp files (`fittr.db-wal`, `-shm`) are committed~~ **Fixed:** untracked and ignored (still in old history) | May contain real data; repo noise | 0 |
 | 7 | `/api/weather` needs no login, has no cache, no geocoding; Fog maps to "Pleasant" | Open proxy; slower; manual-city fallback missing | 2 |
 | 8 | `rain_probability` vs `precipitation_mm` mismatch (Section 5) | Rain never reaches the engine as data | 2 |
 | 9 | The recommender loops in Python instead of a pgvector query; no `preference_vector`, `outfit_items` or `outfit_feedback` tables | Doesn't match the locked algorithm | 3 |
 | 10 | CV is a **heuristic stand-in**: background removal by corner color, category from image shape, made-up embeddings | The README says SAM2/OpenFashionCLIP, but they aren't installed | 4 |
 | 11 | ~~README overstates the AI and lists files that don't exist~~ **Interim fix:** README now describes the current state honestly; final rewrite after the models are real | Panel may read it | 5 |
-| 12 | Hard-coded fallback secrets in config / docker-compose | Fine for local dev only; must come from env | 1 |
+| 12 | ~~Hard-coded fallback secrets in config / docker-compose~~ **Fixed:** secrets come from env; only labelled `dev-only-` defaults remain, and production refuses to start with them | Must come from env | 1 |
 | 13 | Location denied or timed out → weather silently defaults to **New York** (frontend `useWeather.js` and backend `weather.py`); a failed weather call shows **made-up** "Pleasant, Clear sky" weather | Outfits get picked for the wrong city's weather with no warning; breaks the "never invent fake weather" rule (CLAUDE.md §7.2). Don't deny location during the demo until this is fixed | 2 |
 
 ### 🗺️ Roadmap
@@ -247,7 +248,7 @@ _Last updated: 2026-12-06. Branch: `docs/collaborator-guides`._
 | Phase | Goal | Status |
 |---|---|---|
 | 0 | Repo hygiene: guardrails, docs, untrack DB files | In progress |
-| 1 | **Google-only auth**: verify the ID token, remove password endpoints, the mock bypass and the login form | Not started |
+| 1 | **Google-only auth**: verify the ID token, remove password endpoints, the mock bypass and the login form | Done in PR (`feat/google-only-auth`) |
 | 2 | **Weather integration to spec**: JWT, 10-min cache, geocoding + manual city in Settings, one `WeatherContext` contract, server-side weather in `/generate` | Not started |
 | 3 | **Recommender to spec**: pgvector ANN, new tables, async preference-vector update | Not started |
 | 4 | **Real CV models** (SAM2 + OpenFashionCLIP), benchmark speed, or document the stand-in honestly | Not started |
@@ -277,6 +278,8 @@ npm run dev                     # http://localhost:3000
 
 Without Docker the app uses SQLite, local file storage and a local thread pool, so nothing else needs installing. With Docker: `docker compose up --build`.
 
+**To sign in you need a Google OAuth client** (sign-in is Google-only, and there is no demo/mock login any more). It's free and takes about 5 minutes: follow the steps in `backend/.env.example`, then put the client ID and secret in `backend/.env` (without Docker) or in the root `.env` (Docker). Add your own Google account as a test user on the consent screen.
+
 ---
 
 ## 9. Before the defense — personal checklist
@@ -295,6 +298,7 @@ Without Docker the app uses SQLite, local file storage and a local thread pool, 
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | **Phase 1 (Google-only auth)** on branch `feat/google-only-auth`: ID token verified (signature, aud, iss, exp, email_verified), password endpoints, mock bypass and login form removed, secrets from env only. Fixes known problems #1-#5 and #12. Signing in now needs a Google OAuth client (see Section 8). Tests: 45 passed. |
 | 2026-12-06 | **Design direction changed** from earthy minimalist to **Thrift Zine** (textured 90s zine look + head-to-toe outfit visualizer), chosen by Johnfranz from three rounds of options. Full 12-screen suite is on the "fittr: 3 design directions" canvas, page "Thrift Zine · full suite". CLAUDE.md §3 item 5 updated. |
 | 2026-12-06 | UI suite designed (12 mobile screens + capture spec board, on the "fittr UI Suite" canvas). Guided capture spec'd in CLAUDE.md §10. |
 | 2026-12-06 | Codebase reviewed against the planning spec. Added CLAUDE.md (spec), COLLABORATORS.md (this file) and git guardrails. Johnfranz takes over as development lead. Test suite: 24 passed. |

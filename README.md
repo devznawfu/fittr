@@ -35,6 +35,7 @@ Each box runs as its own container (`docker-compose.yml`). Without Docker, the b
 ## What works today, and what doesn't yet
 
 **Working**
+- Google-only sign-in: server-side code exchange, and the ID token is verified (signature, audience, issuer, expiry, verified email) before any account is created
 - Async garment upload: `202` + `job_id`, then job polling while the worker processes the image
 - Security middleware: CORS, rate limiting, JWT, request validation, real file-type checks on uploads, one error shape, audit log
 - Ownership checks on every item, outfit, job and capsule query (user B gets `404` on user A's data)
@@ -44,7 +45,6 @@ Each box runs as its own container (`docker-compose.yml`). Without Docker, the b
 
 **Not yet done (planned)**
 - **Garment recognition is a heuristic stand-in.** SAM2 (background removal) and OpenFashionCLIP (type + embedding) are the planned pretrained models but are **not installed yet**. The current worker uses simple image rules. (Phase 4)
-- **Sign-in:** the team decided on Google-only, but email/password endpoints still exist and Google's ID token isn't verified yet. (Phase 1)
 - **Weather:** no cache or city lookup yet, and it silently defaults to New York if location is denied. (Phase 2)
 - **Recommender:** works, but doesn't yet use the planned pgvector search and preference vector. (Phase 3)
 - **Guided capture camera** and the **"Thrift Zine" visual redesign** are designed, not built. (Phases 4b, 4c)
@@ -83,6 +83,8 @@ pytest -v
 ```
 
 Configuration comes from environment variables. Never commit a `.env` file.
+
+**Sign-in needs a Google OAuth client.** There is no password login and no mock mode. Create a free OAuth client (steps in [backend/.env.example](backend/.env.example)) and put `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `backend/.env` (running without Docker) or the root `.env` (Docker).
 
 ---
 

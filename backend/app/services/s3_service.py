@@ -22,7 +22,7 @@ class StorageService:
         self.bucket = app.config.get("S3_BUCKET_NAME", "fittr-garment-storage")
         self.local_dir = Path(app.config.get("LOCAL_UPLOAD_DIR", Path(app.root_path) / "uploads"))
         self.local_dir.mkdir(parents=True, exist_ok=True)
-        self.secret_key = app.config.get("SECRET_KEY", "fittr-secret")
+        self.secret_key = app.config["SECRET_KEY"]
 
         self.s3_client = None
         if self.mode == "s3":

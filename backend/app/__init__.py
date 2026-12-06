@@ -2,14 +2,28 @@ import os
 import logging
 from flask import Flask, jsonify
 from flask_cors import CORS
-from app.config import Config
+from app.config import Config, DEV_ONLY_SECRET_PREFIX
 from app.models.base import db
 from app.core.middleware import register_error_handlers
 from app.services.s3_service import storage_service
 
+def _require_production_secrets(app):
+    """In production, refuse to start with a missing or dev-only secret."""
+    if os.getenv("FLASK_ENV") != "production":
+        return
+    bad = [
+        key for key in ("SECRET_KEY", "JWT_SECRET_KEY")
+        if not app.config.get(key) or str(app.config[key]).startswith(DEV_ONLY_SECRET_PREFIX)
+    ]
+    if bad:
+        raise RuntimeError(
+            f"Refusing to start in production: set {', '.join(bad)} in the environment."
+        )
+
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
+    _require_production_secrets(app)
 
     # Configure structured logging
     logging.basicConfig(

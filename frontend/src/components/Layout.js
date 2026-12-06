@@ -87,7 +87,7 @@ export default function Layout({ children, currentTab }) {
                   Sign In
                 </Link>
                 <Link
-                  href="/login?tab=register"
+                  href="/login"
                   className="px-3 py-1.5 text-xs font-medium text-[#F9F6F0] bg-[#E27D60] rounded-lg hover:bg-[#E27D60]/90 transition-colors"
                 >
                   Get Started

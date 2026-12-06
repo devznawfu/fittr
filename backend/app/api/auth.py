@@ -1,13 +1,10 @@
-import secrets
 import urllib.parse
-from flask import Blueprint, request, jsonify, make_response, current_app, redirect
-import requests
+from flask import Blueprint, request, jsonify, make_response, current_app
+from sqlalchemy.exc import IntegrityError
 
 from app.models.base import db
 from app.models.user import User
 from app.core.security import (
-    hash_password,
-    verify_password,
     create_access_token,
     create_refresh_token,
     decode_token,
@@ -16,86 +13,38 @@ from app.core.security import (
     generate_oauth_state,
     verify_oauth_state,
 )
-from app.core.middleware import validate_request, rate_limit, audit_log
-from app.schemas.auth import (
-    RegisterSchema,
-    LoginSchema,
-    RefreshTokenSchema,
-    ForgotPasswordSchema,
-    ResetPasswordSchema,
+from app.core.middleware import rate_limit, audit_log
+from app.core.google_oidc import (
+    GOOGLE_AUTH_URL,
+    GoogleAuthError,
+    exchange_code,
+    verify_id_token,
 )
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
-# In-memory store for demo password reset tokens: token -> {email, expires}
-PASSWORD_RESET_TOKENS = {}
 
-@auth_bp.route("/register", methods=["POST"])
-@rate_limit(max_requests=10, window_seconds=60)
-@validate_request(RegisterSchema)
-def register(validated_data: RegisterSchema):
-    """Registers a new user with email and password."""
-    email = validated_data.email.lower().strip()
-    existing_user = User.query.filter_by(email=email).first()
-    if existing_user:
-        return jsonify({
-            "error": {
-                "code": "USER_ALREADY_EXISTS",
-                "message": "An account with this email address already exists."
-            }
-        }), 400
+def _error(status: int, code: str, message: str):
+    return jsonify({"error": {"code": code, "message": message}}), status
 
-    hashed_pw = hash_password(validated_data.password)
-    user = User(
-        email=email,
-        password_hash=hashed_pw,
-        name=validated_data.name or email.split("@")[0],
-    )
-    db.session.add(user)
-    db.session.commit()
 
-    access_token = create_access_token(user.id, user.email)
-    refresh_token = create_refresh_token(user.id)
+def _google_config():
+    """Returns (client_id, client_secret, redirect_uri), or None if not configured."""
+    client_id = current_app.config.get("GOOGLE_CLIENT_ID")
+    client_secret = current_app.config.get("GOOGLE_CLIENT_SECRET")
+    redirect_uri = current_app.config.get("GOOGLE_REDIRECT_URI")
+    if not client_id or not client_secret or not redirect_uri:
+        return None
+    return client_id, client_secret, redirect_uri
 
-    audit_log("user_registered", user.id, {"email": email})
 
-    response = make_response(jsonify({
-        "message": "Account created successfully.",
-        "access_token": access_token,
-        "user": user.to_dict()
-    }), 201)
-    set_refresh_cookie(response, refresh_token)
-    return response
+GOOGLE_NOT_CONFIGURED = (
+    503,
+    "GOOGLE_NOT_CONFIGURED",
+    "Google sign-in is not configured on this server. "
+    "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (see backend/.env.example).",
+)
 
-@auth_bp.route("/login", methods=["POST"])
-@rate_limit(max_requests=15, window_seconds=60)
-@validate_request(LoginSchema)
-def login(validated_data: LoginSchema):
-    """Authenticates user and returns access token + sets HttpOnly refresh cookie."""
-    email = validated_data.email.lower().strip()
-    user = User.query.filter_by(email=email).first()
-
-    if not user or not user.password_hash or not verify_password(validated_data.password, user.password_hash):
-        audit_log("login_failed", None, {"email": email})
-        return jsonify({
-            "error": {
-                "code": "INVALID_CREDENTIALS",
-                "message": "Invalid email or password."
-            }
-        }), 401
-
-    access_token = create_access_token(user.id, user.email)
-    refresh_token = create_refresh_token(user.id)
-
-    audit_log("login_success", user.id, {"email": email})
-
-    response = make_response(jsonify({
-        "message": "Login successful.",
-        "access_token": access_token,
-        "user": user.to_dict()
-    }), 200)
-    set_refresh_cookie(response, refresh_token)
-    return response
 
 @auth_bp.route("/refresh", methods=["POST"])
 @rate_limit(max_requests=30, window_seconds=60)
@@ -147,218 +96,131 @@ def refresh_token():
 
 @auth_bp.route("/logout", methods=["POST"])
 def logout():
-    """Revokes session and clears the refresh cookie."""
+    """Signs out: clears the refresh cookie."""
+    token = request.cookies.get("refresh_token")
+    payload = decode_token(token, expected_type="refresh") if token else None
+    audit_log("sign_out", payload.get("sub") if payload else None)
+
     response = make_response(jsonify({"message": "Logged out successfully."}), 200)
     clear_refresh_cookie(response)
     return response
 
+
 @auth_bp.route("/google", methods=["GET"])
+@rate_limit(max_requests=20, window_seconds=60)
 def google_auth_redirect():
-    """Generates Google OAuth 2.0 authorization URL with CSRF state protection."""
-    client_id = current_app.config.get("GOOGLE_CLIENT_ID")
-    redirect_uri = current_app.config.get("GOOGLE_REDIRECT_URI")
+    """Step 1 of sign-in: build Google's consent URL with a signed anti-CSRF state."""
+    config = _google_config()
+    if config is None:
+        return _error(*GOOGLE_NOT_CONFIGURED)
+    client_id, _, redirect_uri = config
+
     state = generate_oauth_state()
-
-    if not client_id:
-        # Development mode simulation: return mock endpoint or instructions
-        simulated_url = f"{redirect_uri}?mock_google=true&state={state}&email=demo_student@fittr.dev&name=Alex+Rivera"
-        return jsonify({
-            "authorization_url": simulated_url,
-            "state": state,
-            "mode": "dev_mock"
-        }), 200
-
     params = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
         "scope": "openid email profile",
         "state": state,
-        "access_type": "offline",
-        "prompt": "select_account"
+        "prompt": "select_account",
     }
-    google_url = f"https://accounts.google.com/o/oauth2/v2/auth?{urllib.parse.urlencode(params)}"
     return jsonify({
-        "authorization_url": google_url,
-        "state": state
+        "authorization_url": f"{GOOGLE_AUTH_URL}?{urllib.parse.urlencode(params)}",
+        "state": state,
     }), 200
 
+
 @auth_bp.route("/google/callback", methods=["GET", "POST"])
+@rate_limit(max_requests=20, window_seconds=60)
 def google_callback():
-    """Exchanges Google authorization code or handles verified mock OAuth."""
-    code = request.args.get("code") or (request.get_json(silent=True) or {}).get("code")
-    state = request.args.get("state") or (request.get_json(silent=True) or {}).get("state")
-    mock_flag = request.args.get("mock_google") or (request.get_json(silent=True) or {}).get("mock_google")
+    """
+    Step 2 of sign-in: verify state, exchange the code, verify the ID token,
+    then map its claims onto a users row (CLAUDE.md section 7.1).
+    """
+    body = request.get_json(silent=True) or {}
+    code = request.args.get("code") or body.get("code")
+    state = request.args.get("state") or body.get("state")
+
+    config = _google_config()
+    if config is None:
+        return _error(*GOOGLE_NOT_CONFIGURED)
+    client_id, client_secret, redirect_uri = config
 
     if not state or not verify_oauth_state(state):
-        return jsonify({
-            "error": {
-                "code": "CSRF_DETECTED",
-                "message": "Invalid or expired OAuth state parameter."
-            }
-        }), 403
+        audit_log("sign_in_failed", None, {"code": "CSRF_DETECTED"})
+        return _error(403, "CSRF_DETECTED", "Invalid or expired OAuth state parameter.")
 
-    client_id = current_app.config.get("GOOGLE_CLIENT_ID")
-    client_secret = current_app.config.get("GOOGLE_CLIENT_SECRET")
-    redirect_uri = current_app.config.get("GOOGLE_REDIRECT_URI")
+    if not code:
+        return _error(400, "MISSING_OAUTH_CODE", "Authorization code is missing from Google callback.")
 
-    email = None
-    name = None
-    google_id = None
-    avatar = None
+    try:
+        id_token = exchange_code(code, client_id, client_secret, redirect_uri)
+        claims = verify_id_token(id_token, client_id)
+        user, created = _upsert_google_user(claims)
+    except GoogleAuthError as exc:
+        audit_log("sign_in_failed", None, {"code": exc.code})
+        return _error(exc.status, exc.code, exc.message)
 
-    is_mock = str(mock_flag).lower() in ("true", "1")
-    if is_mock or not client_id or not client_secret:
-        # Development / demo fallback
-        mock_email = request.args.get("email") or "student@fittr.dev"
-        mock_name = request.args.get("name") or "Fittr Student"
-        email = mock_email
-        name = mock_name
-        google_id = f"google_mock_{secrets.token_hex(8)}"
-    else:
-        if not code:
-            return jsonify({
-                "error": {
-                    "code": "MISSING_OAUTH_CODE",
-                    "message": "Authorization code is missing from Google callback."
-                }
-            }), 400
-
-        # Real Google OAuth Code Exchange
-        token_url = "https://oauth2.googleapis.com/token"
-        data = {
-            "code": code,
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "redirect_uri": redirect_uri,
-            "grant_type": "authorization_code"
-        }
-        try:
-            res = requests.post(token_url, data=data, timeout=10)
-        except requests.RequestException as exc:
-            current_app.logger.error(f"Google OAuth token network error: {exc}")
-            return jsonify({
-                "error": {
-                    "code": "OAUTH_NETWORK_ERROR",
-                    "message": "Unable to reach Google authentication servers."
-                }
-            }), 502
-
-        if not res.ok:
-            current_app.logger.warning(f"Google OAuth token exchange failed: status={res.status_code}")
-            return jsonify({
-                "error": {
-                    "code": "OAUTH_EXCHANGE_FAILED",
-                    "message": "Failed to exchange authorization code with Google."
-                }
-            }), 400
-
-        tokens = res.json()
-        # Verify user info
-        try:
-            userinfo_res = requests.get(
-                "https://www.googleapis.com/oauth2/v3/userinfo",
-                headers={"Authorization": f"Bearer {tokens.get('access_token')}"},
-                timeout=10
-            )
-        except requests.RequestException as exc:
-            current_app.logger.error(f"Google OAuth userinfo network error: {exc}")
-            return jsonify({
-                "error": {
-                    "code": "OAUTH_NETWORK_ERROR",
-                    "message": "Unable to retrieve Google user profile."
-                }
-            }), 502
-
-        if not userinfo_res.ok:
-            return jsonify({
-                "error": {
-                    "code": "OAUTH_USERINFO_FAILED",
-                    "message": "Could not retrieve user info from Google."
-                }
-            }), 400
-
-        info = userinfo_res.json()
-        email = info.get("email")
-        name = info.get("name")
-        google_id = info.get("sub")
-        avatar = info.get("picture")
-
-    if not email:
-        return jsonify({"error": {"code": "INVALID_PROFILE", "message": "Email not provided by Google."}}), 400
-
-    # Look up or create user
-    user = User.query.filter((User.google_id == google_id) | (User.email == email)).first()
-    if not user:
-        user = User(
-            email=email,
-            name=name,
-            google_id=google_id,
-            avatar_url=avatar,
-        )
-        db.session.add(user)
-        db.session.commit()
-    else:
-        if not user.google_id:
-            user.google_id = google_id
-        if avatar and not user.avatar_url:
-            user.avatar_url = avatar
-        db.session.commit()
-
-    access_token = create_access_token(user.id, user.email)
-    refresh_token = create_refresh_token(user.id)
+    audit_log("sign_in", user.id, {"provider": "google", "new_user": created})
 
     response = make_response(jsonify({
         "message": "Google authentication successful.",
-        "access_token": access_token,
-        "user": user.to_dict()
+        "access_token": create_access_token(user.id, user.email),
+        "user": user.to_dict(),
     }), 200)
-    set_refresh_cookie(response, refresh_token)
+    set_refresh_cookie(response, create_refresh_token(user.id))
     return response
 
-@auth_bp.route("/forgot-password", methods=["POST"])
-@rate_limit(max_requests=5, window_seconds=60)
-@validate_request(ForgotPasswordSchema)
-def forgot_password(validated_data: ForgotPasswordSchema):
-    """Sends recovery token for password reset."""
-    email = validated_data.email.lower().strip()
-    user = User.query.filter_by(email=email).first()
 
-    # Always return 200 to prevent user enumeration
-    token = secrets.token_urlsafe(32)
-    PASSWORD_RESET_TOKENS[token] = {
-        "email": email,
-        "expires": int(secrets.time.time()) + 1800  # 30 min
-    }
+def _upsert_google_user(claims: dict):
+    """
+    Data mapping, Google ID token claims -> users (CLAUDE.md section 7.1).
+    Returns (user, created). Only called with an already-verified token.
+    """
+    google_id = claims["sub"]                                  # key strategy
+    email = (claims.get("email") or "").strip().lower()        # trim + lowercase
+    if not email:
+        raise GoogleAuthError(400, "INVALID_PROFILE", "Email not provided by Google.")
+    name = (claims.get("name") or "").strip() or email.split("@")[0]  # default
+    picture = claims.get("picture")
 
-    audit_log("forgot_password_requested", user.id if user else None, {"email": email})
-    return jsonify({
-        "message": "If an account exists with this email, recovery instructions have been sent.",
-        "dev_reset_token": token  # Included for convenient demo / capstone testing
-    }), 200
+    created = False
+    user = User.query.filter_by(google_id=google_id).first()
+    if user is None:
+        # Link a pre-existing row by (verified) email, else insert a new user.
+        user = User.query.filter_by(email=email).first()
+        if user is not None:
+            if user.google_id and user.google_id != google_id:
+                raise GoogleAuthError(
+                    409,
+                    "ACCOUNT_CONFLICT",
+                    "This email is already linked to a different Google account.",
+                )
+            user.google_id = google_id
+        else:
+            user = User(
+                google_id=google_id,
+                email=email,
+                name=name,
+                avatar_url=picture,
+                onboarding_completed=False,
+            )
+            db.session.add(user)
+            created = True
 
-@auth_bp.route("/reset-password", methods=["POST"])
-@rate_limit(max_requests=5, window_seconds=60)
-@validate_request(ResetPasswordSchema)
-def reset_password(validated_data: ResetPasswordSchema):
-    """Resets password with valid recovery token."""
-    entry = PASSWORD_RESET_TOKENS.get(validated_data.token)
-    if not entry or entry["expires"] < int(secrets.time.time()):
-        return jsonify({
-            "error": {
-                "code": "INVALID_RESET_TOKEN",
-                "message": "Reset token is invalid or has expired."
-            }
-        }), 400
+    if not user.name:
+        user.name = name
+    if picture and not user.avatar_url:
+        # Conflict rule: a user-edited avatar wins over Google's.
+        user.avatar_url = picture
 
-    email = entry["email"]
-    user = User.query.filter_by(email=email).first()
-    if not user:
-        return jsonify({"error": {"code": "USER_NOT_FOUND", "message": "User not found."}}), 404
-
-    user.password_hash = hash_password(validated_data.new_password)
-    db.session.commit()
-    del PASSWORD_RESET_TOKENS[validated_data.token]
-
-    audit_log("password_reset_success", user.id, {"email": email})
-    return jsonify({"message": "Password reset successfully. You may now log in."}), 200
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # Two first sign-ins raced; the other request inserted the row.
+        db.session.rollback()
+        user = User.query.filter_by(google_id=google_id).first()
+        if user is None:
+            raise GoogleAuthError(409, "ACCOUNT_CONFLICT", "Could not link this Google account.")
+        created = False
+    return user, created

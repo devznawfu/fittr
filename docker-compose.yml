@@ -74,8 +74,13 @@ services:
       - S3_BUCKET_NAME=fittr-garment-storage
       - AWS_ACCESS_KEY_ID=fittr_minio
       - AWS_SECRET_ACCESS_KEY=fittr_minio_secret
-      - SECRET_KEY=fittr-docker-secret-2026
-      - JWT_SECRET_KEY=fittr-docker-jwt-secret-2026
+      # Secrets and Google credentials come from the root .env (see .env.example).
+      # The dev-only defaults are refused if FLASK_ENV=production.
+      - SECRET_KEY=${SECRET_KEY:-dev-only-docker-secret-key}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-only-docker-jwt-secret-key}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-http://localhost:3000/auth/callback}
     ports:
       - "5000:5000"
     volumes:
@@ -104,8 +109,8 @@ services:
       - S3_BUCKET_NAME=fittr-garment-storage
       - AWS_ACCESS_KEY_ID=fittr_minio
       - AWS_SECRET_ACCESS_KEY=fittr_minio_secret
-      - SECRET_KEY=fittr-docker-secret-2026
-      - JWT_SECRET_KEY=fittr-docker-jwt-secret-2026
+      - SECRET_KEY=${SECRET_KEY:-dev-only-docker-secret-key}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-only-docker-jwt-secret-key}
     volumes:
       - ./backend:/app
 
