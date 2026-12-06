@@ -28,5 +28,5 @@
 ## 5. Verification and docs
 
 - [x] 5.1 Tests listed in `design.md`; `pytest` green; `npm run build` green
-- [x] 5.2 pgvector query checked against the Docker Postgres (or reported as not verified) - NOT VERIFIED: no Docker on the dev machine; Python path verified, Postgres path unit-tested with a stub
+- [x] 5.2 pgvector query checked against the Docker Postgres (or reported as not verified) - verified on a throwaway pgvector 0.8.7 container (15/15 checks; HNSW + iterative scan returns the exact top 8)
 - [x] 5.3 CLAUDE.md sections 5 and 8; COLLABORATORS.md problem #9, roadmap, progress log, Q&A note on stand-in embeddings
