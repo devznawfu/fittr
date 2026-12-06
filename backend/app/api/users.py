@@ -20,13 +20,21 @@ def get_current_user_profile():
 def update_current_user_profile(validated_data: UserUpdateSchema):
     """Updates user profile information."""
     user = g.current_user
+    updated = []
     if validated_data.name is not None:
         user.name = validated_data.name
+        updated.append("name")
     if validated_data.avatar_url is not None:
         user.avatar_url = validated_data.avatar_url
+        updated.append("avatar_url")
+    if "home_location" in validated_data.model_fields_set:
+        # Explicit null clears the saved city.
+        loc = validated_data.home_location
+        user.home_location = loc.model_dump() if loc else None
+        updated.append("home_location")
 
     db.session.commit()
-    audit_log("user_profile_updated", user.id, {"updated_fields": ["name", "avatar_url"]})
+    audit_log("user_profile_updated", user.id, {"updated_fields": updated})
 
     return jsonify({
         "message": "Profile updated successfully.",
