@@ -8,6 +8,7 @@ from app.models.outfit import OutfitItem
 from app.core.middleware import jwt_required, validate_request, rate_limit, validate_image_upload, audit_log
 from app.schemas.item import ItemUpdateSchema
 from app.services.s3_service import storage_service
+from app.cv.weather_lookup import weather_suitability_for
 from app.tasks.cv_pipeline import dispatch_cv_pipeline
 from app.tasks.preference import dispatch_preference_update
 
@@ -202,6 +203,10 @@ def update_item(item_id: str, validated_data: ItemUpdateSchema):
         item.season = validated_data.season
     if validated_data.weather_suitability is not None:
         item.weather_suitability = validated_data.weather_suitability
+    elif validated_data.category is not None or validated_data.subcategory is not None:
+        # A corrected tag re-derives the range (section 7.3 lookup), so the
+        # weather filter never works from a stale one.
+        item.weather_suitability = weather_suitability_for(item.category, item.subcategory)
     if validated_data.needs_review is not None:
         item.needs_review = validated_data.needs_review
 
