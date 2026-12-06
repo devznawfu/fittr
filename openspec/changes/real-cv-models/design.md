@@ -71,8 +71,16 @@
   `openfashionclip.pt` from the aimagelab GitHub release, and the SAM2 checkpoint in
   the Hugging Face cache under it.
 - Docker: the backend image installs CPU torch (no 2 GB CUDA wheels), then
-  `requirements-cv.txt`. Weights live in the `cv_weights` volume shared by `backend`
-  and `celery-worker`; `docker compose run --rm backend flask cv-download` once.
+  `requirements-cv.txt`. Weights stay out of the image (`.dockerignore`); the existing
+  `./backend:/app` bind mount gives both `backend` and `celery-worker` the host's
+  `backend/cv_weights/`. Download once on the host, or with
+  `docker compose run --rm backend flask --app run cv-download`. The worker runs one
+  process (each process loads its own copy of the models).
+- Mask clean-up (added during verification): SAM2-tiny's masks on busy photos had
+  texture holes and specks (identical on CPU and GPU; SAM2-small was no better), so
+  the chosen mask is closed, its enclosed holes filled and specks removed
+  (`segment.clean_mask`, numpy; the hole fill runs on a 4x smaller grid because
+  Pillow's flood fill is pure Python).
 - License: OpenFashionCLIP weights are CC BY-NC 4.0 (non-commercial, cite the paper:
   Cartella et al., "OpenFashionCLIP", ICIAP 2023). SAM2 is Apache 2.0.
 

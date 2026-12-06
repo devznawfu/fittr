@@ -41,14 +41,13 @@ Each box runs as its own container (`docker-compose.yml`). Without Docker, the b
 - Ownership checks on every item, outfit, job and capsule query (user B gets `404` on user A's data)
 - Private images through expiring signed URLs
 - Weather through the server-side Open-Meteo proxy: login required, cached 10 minutes per location, city search and a saved city in Settings, and no made-up weather when the location or the provider is unavailable
-- Outfit generation and accept / reject / worn feedback
+- Outfit generation (weather filter, pgvector candidate search, color-theory + taste re-rank) and accept / reject / worn feedback that updates a taste vector in the background
+- **Garment recognition with pretrained models:** SAM2 cuts the garment out of the photo, OpenFashionCLIP names it (zero-shot, against text labels) and embeds it for the recommender; colors by k-means; weather range by lookup table. About 0.3 s per garment on a laptop GPU, 1.5 s on CPU. If the models aren't installed, a clearly labelled simple stand-in takes over and marks the garment for review (`GET /api/health` shows which is active)
 
 **Not yet done (planned)**
-- **Garment recognition is a heuristic stand-in.** SAM2 (background removal) and OpenFashionCLIP (type + embedding) are the planned pretrained models but are **not installed yet**. The current worker uses simple image rules. (Phase 4)
-- **Recommender:** works, but doesn't yet use the planned pgvector search and preference vector. (Phase 3)
 - **Guided capture camera** and the **"Thrift Zine" visual redesign** are designed, not built. (Phases 4b, 4c)
 
-No model is trained by us. The recommender is rule-based by design, and the planned CV models are pretrained.
+No model is trained by us. The recommender is rule-based by design, and the CV models are pretrained (OpenFashionCLIP: Cartella et al., ICIAP 2023, CC BY-NC 4.0; SAM2: Meta, Apache 2.0).
 
 ---
 
@@ -75,10 +74,23 @@ npm install
 npm run dev
 ```
 
+**Garment recognition models (optional, about 2 GB):** without them, uploads use the labelled stand-in.
+```bash
+cd backend
+# NVIDIA GPU (use .../whl/cpu instead for CPU only):
+pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu126
+pip install -r requirements-cv.txt
+flask --app run cv-download            # SAM2 + OpenFashionCLIP weights into backend/cv_weights/
+flask --app run cv-status --load       # should say "active": "sam2+openfashionclip"
+```
+With Docker the image already has the packages; download the weights once with
+`docker compose run --rm backend flask --app run cv-download`.
+
 **Tests:**
 ```bash
 cd backend
-pytest -v
+pytest -v            # real-model tests run too when the weights are present
+pytest -m models     # only the real-model tests
 ```
 
 Configuration comes from environment variables. Never commit a `.env` file.
