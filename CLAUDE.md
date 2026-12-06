@@ -99,7 +99,14 @@ These were decided by the team. Treat them as fixed unless the team agrees to ch
 2. **CV auto-tagging is fully automatic.** Tags are committed with no review gate. Low-confidence results get `needs_review = true`, shown as a small dot on the wardrobe card. The user can correct tags any time with `PATCH /api/items/<id>`.
 3. **The recommendation engine must be real, not mocked.** It is a **rule-based re-ranker on top of pgvector similarity**: weather filter → pgvector candidate search → color-theory scoring → preference-vector re-rank (Section 8). A trained ML ranking model is **out of scope**. To "improve" the engine, add more detailed color-theory and weighting rules, not a training pipeline.
 4. **CV models:** SAM2 (segmentation) and OpenFashionCLIP (512-dimension embedding + zero-shot classification) run in the Celery worker. Until they are actually wired in, the README, the UI and the defense must **not** claim they are running. Say "heuristic stand-in" instead (see COLLABORATORS.md).
-5. **Design direction:** minimalist and earthy. Cream `#F9F6F0` base, terracotta `#E27D60` primary accent, sage `#85A389` secondary, espresso `#3B322C` text. Flat surfaces with zero drop shadows, 8–12px radius, hairline dividers, typography-led, generous whitespace. Tokens live in `frontend/tailwind.config.js`. Accessible text colors on cream: terracotta for **text and buttons** is the darker `#B5583C` (4.6:1 with white). Plain `#E27D60` is for fills and large text only. Screen designs: the "fittr UI Suite" design canvas (12 mobile screens + the capture spec board; ask Johnfranz for access).
+5. **Design direction: "Thrift Zine"** (chosen 2026-12-06; replaces the earlier earthy minimalist direction). A 90s photocopied-zine look with lots of texture, plus a **head-to-toe outfit visualizer**.
+   - **Colors:** paper `#EEE6D3` base, light paper `#F7F2E6`, card `#FFFDF7`, ink `#1C1A17` text, muted ink `#5E574D`. Tomato `#D9432B` for fills, large type and stamps only. Buttons with white text use `#C23A24` (5.3:1). Small tomato text uses `#A8321E`. Accents: mustard `#E8B53A`, cobalt `#2747C9`. Guide-pass green `#8FE3A1` is for the capture camera only.
+   - **Type:** Anton (display, all caps), Space Mono (UI and body), Instrument Serif italic (captions and notes).
+   - **Shape:** square corners, 2px ink borders, dashed dividers. Main buttons get a hard `4px 4px 0` ink offset shadow. **No blurred drop shadows.** Stickers and stamps tilt 3° at most.
+   - **Textures (CSS or inline SVG only, no image files):** paper grain (SVG `feTurbulence` overlay with `pointer-events: none`), halftone dots, checkerboard strip, masking tape, film sprockets (camera), receipts (processing, score breakdown) and rubber stamps. Settings has a "calm mode" toggle that turns grain and tilt down.
+   - **Outfit display:** always a vertical head-to-toe stack (accessory/cap → top → bottom → shoes, plus outerwear when present). It follows `outfit_items.slot`, and each piece is the item's real `processed_image_key` cut-out.
+   - **Rules kept from before:** 4.5:1 text contrast, touch targets at least 44px, and color is never the only signal.
+   - Tokens live in `frontend/tailwind.config.js`. Screen designs: the "fittr: 3 design directions" canvas, page "Thrift Zine · full suite" (12 mobile screens; ask Johnfranz for access).
 
 ---
 
@@ -297,7 +304,7 @@ Failure rule: any unhandled worker error sets the job to `failed` with a readabl
 
 **Why:** the CV pipeline is only as good as its input. Guided capture is **validation at the Extract stage**: it rejects bad data at the source instead of cleaning it up after it's loaded. Bad photos (dark, blurry, busy background, cut-off, wrong item) are the main reason auto-tagging gets things wrong.
 
-**Flow:** `/wardrobe/upload` → pick a type → live camera with an outline for that type → each check that passes turns one part of the outline green → all green for 0.8 s → auto-capture → the normal upload (`POST /api/items`). The design reference is the "fittr UI Suite" canvas, artboards 6–8 plus the spec board.
+**Flow:** `/wardrobe/upload` → pick a type → live camera with an outline for that type → each check that passes turns one part of the outline green → all green for 0.8 s → auto-capture → the normal upload (`POST /api/items`). The design reference is the Thrift Zine suite, screens 06–08 (pick type, live guide, processing receipt). The older "fittr UI Suite" spec board still documents the check thresholds.
 
 ### 10.1 Capture types → categories
 
