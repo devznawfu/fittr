@@ -10,6 +10,7 @@ boto3==1.36.21
 requests==2.32.3
 Pillow==11.1.0
 celery==5.4.0
+kombu==5.4.2
 redis==5.2.1
 python-dotenv==1.0.1
 numpy==2.2.3
