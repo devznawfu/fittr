@@ -199,9 +199,32 @@ def test_postgres_path_ranks_by_pgvector_distance(app, monkeypatch):
     c = make_item(user, "upperwear", emb=unit(2))
     monkeypatch.setattr(candidates, "_use_pgvector", lambda: True)
     monkeypatch.setattr(candidates, "_pgvector_distances",
-                        lambda user_id, ids, pref, k: {c.id: 0.1, a.id: 0.2})
+                        lambda user_id, ids, pref, k: {c.id: 0.1, a.id: 0.2, b.id: 0.3})
     ranked = candidates.top_k_for_slot(user.id, [a, b, c], unit(0))
-    assert [it.id for it in ranked] == [c.id, a.id]
+    assert [it.id for it in ranked] == [c.id, a.id, b.id]
+
+
+def test_short_pgvector_result_falls_back_to_exact_ranking(app, monkeypatch, caplog):
+    # pgvector < 0.8 has no iterative scan: a filtered HNSW query can return
+    # fewer rows than exist (even none). Never hand the engine an empty slot.
+    user = make_user()
+    a = make_item(user, "upperwear", emb=unit(0))
+    b = make_item(user, "upperwear", emb=unit(1))
+    monkeypatch.setattr(candidates, "_use_pgvector", lambda: True)
+    monkeypatch.setattr(candidates, "_pgvector_distances", lambda user_id, ids, pref, k: {})
+    ranked = candidates.top_k_for_slot(user.id, [b, a], unit(0))
+    assert [it.id for it in ranked] == [a.id, b.id]
+    assert "exact ranking" in caplog.text
+
+
+def test_engine_survives_an_empty_pgvector_result(app, monkeypatch):
+    user = make_user()
+    make_item(user, "upperwear", emb=unit(0))
+    make_item(user, "lowerwear", emb=unit(1))
+    monkeypatch.setattr(candidates, "_use_pgvector", lambda: True)
+    monkeypatch.setattr(candidates, "_pgvector_distances", lambda user_id, ids, pref, k: {})
+    result = ai_engine.generate_outfit(user.id, weather(20))
+    assert set(by_slot(result)) == {"top", "bottom"}
 
 
 def test_color_rule_is_named():

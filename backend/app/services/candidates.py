@@ -111,6 +111,12 @@ def top_k_for_slot(user_id: str, items: Sequence[Item], preference: Optional[Lis
     else:
         if _use_pgvector():
             distances = _pgvector_distances(user_id, [it.id for it in with_emb], preference, k)
+            if len(distances) < min(k, len(with_emb)):
+                # pgvector < 0.8 has no iterative scan, so a filtered HNSW query
+                # can come back short (even empty). Rank exactly instead.
+                logger.warning("pgvector returned %d of %d candidates; using exact ranking",
+                               len(distances), min(k, len(with_emb)))
+                distances = _python_distances(with_emb, preference, k)
         else:
             distances = _python_distances(with_emb, preference, k)
         by_id = {it.id: it for it in with_emb}
