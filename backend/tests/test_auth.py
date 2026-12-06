@@ -192,7 +192,7 @@ def test_email_linked_to_other_google_account_conflicts(client, google_env):
 @pytest.mark.parametrize("token_kwargs", [
     {"aud": "another-app.apps.googleusercontent.com"},
     {"iss": "https://evil.example.com"},
-    {"exp": int(time.time()) - 60},
+    {"exp": int(time.time()) - 3600},   # well past the clock-skew leeway
     {"key": _OTHER_KEY},                 # not signed by Google
     {"sub": None},
 ], ids=["wrong-aud", "wrong-iss", "expired", "bad-signature", "no-sub"])
@@ -202,6 +202,24 @@ def test_invalid_id_token_is_rejected(client, google_env, token_kwargs):
     assert res.status_code == 401
     assert res.get_json()["error"]["code"] == "INVALID_ID_TOKEN"
     assert User.query.count() == 0
+
+
+def test_small_clock_skew_is_tolerated(client, google_env):
+    """Google's clock a little ahead of ours: iat is a few seconds 'in the future'."""
+    google_env["response"] = FakeTokenResponse(200, {"id_token": make_id_token(
+        iat=int(time.time()) + 5,
+    )})
+    res = _sign_in(client)
+    assert res.status_code == 200, res.get_json()
+
+
+def test_rejection_reason_is_logged_without_the_token(client, google_env, caplog):
+    token = make_id_token(aud="another-app.apps.googleusercontent.com")
+    google_env["response"] = FakeTokenResponse(200, {"id_token": token})
+    with caplog.at_level("INFO", logger="fittr.audit"):
+        _sign_in(client)
+    assert "InvalidAudienceError" in caplog.text
+    assert token not in caplog.text
 
 
 def test_unverified_email_is_rejected(client, google_env):
