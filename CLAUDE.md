@@ -60,7 +60,7 @@ It is "internal" because both the provider and the consumer belong to us, and th
 | Consumer | Our Flask API (`app/api/weather.py`). **The browser never calls Open-Meteo directly.** We proxy it |
 | WHAT | `latitude`/`longitude` in → `current.temperature_2m`, `current.weather_code`, `current.precipitation`, `current.wind_speed_10m` out (mapping in Section 7.2) |
 | HOW | HTTPS GET, JSON, no API key, 5-second timeout |
-| WHEN | Real-time on dashboard/roulette load. Cache per rounded coordinate for 10 minutes (Section 10) |
+| WHEN | Real-time on dashboard/roulette load. Cache per rounded coordinate for 10 minutes (Section 11) |
 | Integration level | L2 |
 
 Optional alternate provider: OpenWeatherMap (`WEATHER_API_PROVIDER=openweathermap` + `WEATHER_API_KEY`). The key stays on the server. Open-Meteo is the default and the one we defend.
@@ -99,7 +99,7 @@ These were decided by the team. Treat them as fixed unless the team agrees to ch
 2. **CV auto-tagging is fully automatic.** Tags are committed with no review gate. Low-confidence results get `needs_review = true`, shown as a small dot on the wardrobe card. The user can correct tags any time with `PATCH /api/items/<id>`.
 3. **The recommendation engine must be real, not mocked.** It is a **rule-based re-ranker on top of pgvector similarity**: weather filter → pgvector candidate search → color-theory scoring → preference-vector re-rank (Section 8). A trained ML ranking model is **out of scope**. To "improve" the engine, add more detailed color-theory and weighting rules, not a training pipeline.
 4. **CV models:** SAM2 (segmentation) and OpenFashionCLIP (512-dimension embedding + zero-shot classification) run in the Celery worker. Until they are actually wired in, the README, the UI and the defense must **not** claim they are running. Say "heuristic stand-in" instead (see COLLABORATORS.md).
-5. **Design direction:** minimalist and earthy. Cream `#F9F6F0` base, terracotta `#E27D60` primary accent, sage `#85A389` secondary, espresso `#3B322C` text. Flat surfaces with zero drop shadows, 8–12px radius, hairline dividers, typography-led, generous whitespace. Tokens live in `frontend/tailwind.config.js`.
+5. **Design direction:** minimalist and earthy. Cream `#F9F6F0` base, terracotta `#E27D60` primary accent, sage `#85A389` secondary, espresso `#3B322C` text. Flat surfaces with zero drop shadows, 8–12px radius, hairline dividers, typography-led, generous whitespace. Tokens live in `frontend/tailwind.config.js`. Accessible text colors on cream: terracotta for **text and buttons** is the darker `#B5583C` (4.6:1 with white). Plain `#E27D60` is for fills and large text only. Screen designs: the "fittr UI Suite" design canvas (12 mobile screens + the capture spec board; ask Johnfranz for access).
 
 ---
 
@@ -182,11 +182,16 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 ### Wardrobe (`/api/items`) — JWT
 | Method | Path | Contract |
 |---|---|---|
-| POST | `` | multipart `file` → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing` |
+| POST | `` | multipart `file` (+ optional `capture_type`, `capture_checks`) → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing`. `capture_type` becomes the category hint; any failed check sets `needs_review` |
 | GET | `/jobs/<job_id>` | → `{status, progress, current_step, item?}` (poll every ~1.5s until `completed`/`failed`) |
 | GET | `` | `?category=&color=&needs_review=` → `{items, count}` |
 | GET / PATCH / DELETE | `/<id>` | detail / correct tags / delete (also purges the embedding and the storage objects) |
 | GET | `/media/<key>?expires=&sig=` | serves an image only with a valid, unexpired HMAC signature (local storage mode) |
+
+### Capture (`/api/capture`) — JWT
+| Method | Path | Contract |
+|---|---|---|
+| POST | `/check` | multipart `frame` (JPEG, ≤ 224 px on the long side, ≤ 60 KB) + `type` → `{type, match: bool, confidence, top_label}` in < 500 ms. Nothing is stored. Rate-limited to 2/s per user |
 
 ### Outfits (`/api/outfits`) — JWT
 | Method | Path | Contract |
@@ -288,7 +293,48 @@ Failure rule: any unhandled worker error sets the job to `failed` with a readabl
 
 ---
 
-## 10. Non-functional rules
+## 10. Guided capture (camera with green-light guides)
+
+**Why:** the CV pipeline is only as good as its input. Guided capture is **validation at the Extract stage**: it rejects bad data at the source instead of cleaning it up after it's loaded. Bad photos (dark, blurry, busy background, cut-off, wrong item) are the main reason auto-tagging gets things wrong.
+
+**Flow:** `/wardrobe/upload` → pick a type → live camera with an outline for that type → each check that passes turns one part of the outline green → all green for 0.8 s → auto-capture → the normal upload (`POST /api/items`). The design reference is the "fittr UI Suite" canvas, artboards 6–8 plus the spec board.
+
+### 10.1 Capture types → categories
+
+| Capture type | `items.category` | `items.subcategory` | How to lay it (shown on the guide) | Zero-shot prompt for check 6 |
+|---|---|---|---|---|
+| Top | upperwear | top | Flat, front up, sleeves spread | "a photo of a shirt laid flat" |
+| Jacket | outerwear | jacket | Zipped/buttoned, sleeves spread | "a photo of a jacket laid flat" |
+| Pants | lowerwear | pants | Waistband at top, legs straight | "a photo of a pair of pants laid flat" |
+| Shorts | lowerwear | shorts | Waistband at top, legs flat | "a photo of a pair of shorts laid flat" |
+| Skirt | lowerwear | skirt | Waistband at top, hem spread | "a photo of a skirt laid flat" |
+| Shoes | footwear | shoes | One shoe, side view, toe left | "a side view photo of a shoe" |
+| Socks | footwear | socks | Pair side by side, heels out | "a photo of a pair of socks" |
+| Cap | accessories | cap | Front view, brim toward camera | "a photo of a baseball cap" |
+
+The model is **not trained by us**. Check 6 uses pretrained OpenFashionCLIP **zero-shot**: we compare the frame against the text prompts above and take the best match. The capture rules (outline, lighting, background) are our own product rules, not something a model learned.
+
+### 10.2 The six checks (in order; each one makes the next one reliable)
+
+| # | Check | Pass condition | Where it runs | Turns green |
+|---|---|---|---|---|
+| 1 | Good light | Mean luma 70–200 (0–255) and < 5% clipped pixels | Browser, every frame (downscaled 160×213 canvas, ~10 fps) | Viewfinder undims |
+| 2 | Steady | Mean absolute frame difference below the threshold for 500 ms (`DeviceMotionEvent` if available) | Browser | Corner brackets |
+| 3 | Plain background | Low edge density (Sobel) in the border ring outside the outline, **and** color distance between the ring median and the inner median > 40 | Browser | Outline part 1 |
+| 4 | All in frame | The foreground mask (pixels far from the border median color, possible because check 3 passed) does not touch the frame edge | Browser | Outline part 2 |
+| 5 | Fills outline | Mask covers 60–90% of the outline area; IoU(mask, outline) ≥ 0.6 | Browser | Outline part 3 |
+| 6 | Right type | Selected type is the top-1 match with confidence ≥ 0.55 | Server: `POST /api/capture/check`, throttled to 1 request/s | Outline part 4 |
+
+- **Auto-capture:** all six green for 800 ms → grab a full-resolution frame → compress (`lib/imageCompression.js`) → `POST /api/items` with `capture_type` and `capture_checks` (JSON: which checks passed). Vibrate 50 ms if supported.
+- **Shutter always works.** If any check failed (or the photo came from the gallery), the server sets `needs_review = true`. Capture never blocks the user.
+- **Graceful degradation:** if `/api/capture/check` times out or errors, check 6 shows gray ("not checked") and auto-capture needs only checks 1–5. If the camera is denied or unavailable (or the page is not HTTPS), fall back to the gallery picker.
+- **Hint text:** always shows the first failing check's instruction (e.g. "Move closer until it fills the outline"), in an `aria-live="polite"` region.
+- **Color is never the only signal:** passed parts are solid green and thicker, waiting parts are dashed white, and the checklist uses ✓ vs ● icons.
+- **Camera API:** `navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}})`. Needs HTTPS (localhost is fine for development). Stop all tracks when leaving the screen.
+
+---
+
+## 11. Non-functional rules
 
 - **Never block a request thread on CV or ML work.** Upload returns `202`; the preference update is async.
 - **Timeouts:** Google token exchange 10s; Open-Meteo 5s. On timeout, return `502` with a readable message (or the cached weather). Never hang.
@@ -300,7 +346,7 @@ Failure rule: any unhandled worker error sets the job to `failed` with a readabl
 
 ---
 
-## 11. Development conventions
+## 12. Development conventions
 
 - **Git:** small commits, one concern each. Feature branch + PR into `main`; never commit straight to `main`. Never force-push, `reset --hard`, `filter-branch` or interactive-rebase without asking (hookify rules in `.claude/` enforce this).
 - **Backend:** `cd backend && python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt && python run.py` → http://localhost:5000
