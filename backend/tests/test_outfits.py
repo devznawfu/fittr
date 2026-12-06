@@ -44,7 +44,7 @@ def test_outfit_generation_and_feedback(client, auth_headers):
 
     # Submit feedback 'worn'
     fb_res = client.post(f"/api/outfits/{outfit_id}/feedback", headers=auth_headers, json={
-        "status": "worn",
+        "action": "worn",
         "feedback_notes": "Very comfortable pairing"
     })
     assert fb_res.status_code == 200

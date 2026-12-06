@@ -9,6 +9,7 @@ from app.core.middleware import jwt_required, validate_request, rate_limit, vali
 from app.schemas.item import ItemUpdateSchema
 from app.services.s3_service import storage_service
 from app.tasks.cv_pipeline import dispatch_cv_pipeline
+from app.tasks.preference import dispatch_preference_update
 
 items_bp = Blueprint("items", __name__, url_prefix="/api/items")
 
@@ -239,6 +240,8 @@ def delete_item(item_id: str):
     db.session.delete(item)
     db.session.commit()
     audit_log("item_deleted", g.user_id, {"item_id": item_id})
+    # The deleted garment must leave the taste vector too.
+    dispatch_preference_update(g.user_id)
 
     return jsonify({
         "message": "Garment deleted successfully."

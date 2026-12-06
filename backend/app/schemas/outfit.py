@@ -1,4 +1,4 @@
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Literal
 from pydantic import BaseModel, Field
 
 class OutfitGenerateSchema(BaseModel):
@@ -13,8 +13,9 @@ class OutfitGenerateSchema(BaseModel):
     preferred_color: Optional[str] = None
 
 class OutfitFeedbackSchema(BaseModel):
-    status: str = Field(..., description="'accepted' | 'rejected' | 'worn'")
-    feedback_notes: Optional[str] = None
+    # CLAUDE.md section 6: {action: "accept" | "reject" | "worn"}.
+    action: Literal["accept", "reject", "worn"]
+    feedback_notes: Optional[str] = Field(None, max_length=1000)
 
 class OutfitFavoriteSchema(BaseModel):
     is_favorite: Optional[bool] = None
