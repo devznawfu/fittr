@@ -222,6 +222,9 @@ __marimo__/
 .venv/
 backend/.venv/
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 backend/uploads/
 uploads/
 frontend/node_modules/
