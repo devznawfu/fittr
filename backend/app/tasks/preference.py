@@ -5,7 +5,7 @@ import logging
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from app.services.vectors import l2_normalize, weighted_mean
+from app.services.vectors import embedding_space, l2_normalize, preferred_space, weighted_mean
 from app.tasks.celery_app import celery_app
 from app.tasks.dispatch import dispatch
 
@@ -21,7 +21,7 @@ def recompute_preference_vector(user_id: str) -> Optional[List[float]]:
     from app.models.preference import UserPreferenceVector
 
     rows = (
-        db.session.query(OutfitFeedback.action, Item.embedding)
+        db.session.query(OutfitFeedback.action, Item.embedding, Item.cv_backend)
         .join(OutfitItem, OutfitItem.outfit_id == OutfitFeedback.outfit_id)
         .join(Item, Item.id == OutfitItem.item_id)
         .filter(
@@ -32,7 +32,11 @@ def recompute_preference_vector(user_id: str) -> Optional[List[float]]:
         )
         .all()
     )
-    mean = weighted_mean((ACTION_WEIGHTS[action], emb) for action, emb in rows)
+    # One vector space only: a stand-in vector and an OpenFashionCLIP vector
+    # can't be averaged (or compared) meaningfully.
+    space = preferred_space(backend for _, _, backend in rows)
+    mean = weighted_mean((ACTION_WEIGHTS[action], emb) for action, emb, backend in rows
+                         if embedding_space(backend) == space)
     vector = l2_normalize(mean) if mean else None
 
     existing = db.session.get(UserPreferenceVector, user_id)
@@ -40,9 +44,10 @@ def recompute_preference_vector(user_id: str) -> Optional[List[float]]:
         if existing is not None:
             db.session.delete(existing)
     elif existing is None:
-        db.session.add(UserPreferenceVector(user_id=user_id, vector=vector))
+        db.session.add(UserPreferenceVector(user_id=user_id, vector=vector, cv_backend=space))
     else:
         existing.vector = vector
+        existing.cv_backend = space
         existing.updated_at = datetime.now(timezone.utc)
     db.session.commit()
     logger.info(f"Preference vector for {user_id}: {'updated' if vector else 'cleared'} from {len(rows)} rows.")

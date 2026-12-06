@@ -21,7 +21,7 @@ from app.models.item import Item
 from app.models.outfit import Outfit, OutfitFeedback, OutfitItem, slot_for_category
 from app.models.user import User
 from app.services.candidates import resolve_preference_vector, top_k_for_slot
-from app.services.vectors import cosine
+from app.services.vectors import cosine, embedding_space
 
 # Color Theory definitions
 NEUTRAL_COLORS = {"black", "white", "gray", "grey", "beige", "cream", "navy", "brown", "tan", "denim", "khaki", "charcoal"}
@@ -258,6 +258,7 @@ class ScoringContext:
     preference: Optional[List[float]]
     pair_weights: Dict[FrozenSet[str], float]
     recent: List[Tuple[FrozenSet[str], float]]
+    space: Optional[str] = None  # the preference vector's space; other spaces score neutral
     _fit: Dict[str, float] = field(default_factory=dict)
     _sim: Dict[str, float] = field(default_factory=dict)
 
@@ -268,7 +269,8 @@ class ScoringContext:
 
     def similarity(self, item: Item) -> float:
         if item.id not in self._sim:
-            sim = cosine(item.embedding, self.preference) if self.preference else None
+            comparable = self.space is None or embedding_space(item.cv_backend) == self.space
+            sim = cosine(item.embedding, self.preference) if self.preference and comparable else None
             self._sim[item.id] = 0.5 if sim is None else (sim + 1.0) / 2.0
         return self._sim[item.id]
 
@@ -381,11 +383,11 @@ class OutfitRecommendationEngine:
 
         user = db.session.get(User, user_id)
         style = user.style_preference if user else None
-        preference, cold_start = resolve_preference_vector(user_id, items)
-        cands = {slot: top_k_for_slot(user_id, passed[slot], preference, style) for slot in SLOTS}
+        preference, cold_start, space = resolve_preference_vector(user_id, items)
+        cands = {slot: top_k_for_slot(user_id, passed[slot], preference, style, space=space) for slot in SLOTS}
 
         ctx = ScoringContext(temp_c, is_raining, preference,
-                             rejected_pair_weights(user_id, now), recent_outfits(user_id, now))
+                             rejected_pair_weights(user_id, now), recent_outfits(user_id, now), space=space)
         best = None
         scored = 0
         for top in cands["top"]:
