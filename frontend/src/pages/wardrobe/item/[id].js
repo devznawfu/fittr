@@ -155,8 +155,11 @@ export default function ItemDetailPage() {
               />
             </div>
 
+            {/* Say which backend really tagged this piece (CLAUDE.md 3.4). */}
             <div className="text-[11px] text-[#3B322C]/50 text-center">
-              Segmented by SAM2 • 512-dim OpenFashionCLIP embedding indexed
+              {item.cv_backend === "sam2+openfashionclip"
+                ? "Cut out by SAM2 • tagged and embedded by OpenFashionCLIP"
+                : "Tagged by the simple stand-in (the AI models weren't running) • please check the tags"}
             </div>
           </div>
 
