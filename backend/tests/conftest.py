@@ -42,15 +42,25 @@ def client(app):
     return app.test_client()
 
 @pytest.fixture
-def auth_headers(client):
-    """Creates a registered test user and returns authorization headers."""
-    res = client.post("/api/auth/register", json={
-        "email": "testuser@fittr.dev",
-        "password": "Password123!",
-        "name": "Test User"
-    })
-    token = res.get_json()["access_token"]
-    return {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json"
-    }
+def make_auth_headers(app):
+    """Factory: creates a user row directly (sign-in is Google-only, so there is
+    no register endpoint) and returns bearer headers for that user."""
+    from app.models.user import User
+    from app.core.security import create_access_token
+
+    def _make(email="testuser@fittr.dev", name="Test User"):
+        user = User(email=email, name=name, google_id=f"google-sub-{email}")
+        db.session.add(user)
+        db.session.commit()
+        token = create_access_token(user.id, user.email)
+        return {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        }
+
+    return _make
+
+@pytest.fixture
+def auth_headers(make_auth_headers):
+    """Bearer headers for the default test user."""
+    return make_auth_headers()
