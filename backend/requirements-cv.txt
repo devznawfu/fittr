@@ -1,0 +1,14 @@
+# Real CV models: SAM2 + OpenFashionCLIP (CLAUDE.md section 3.4).
+# Without these, CV_BACKEND=auto uses the labelled heuristic stand-in.
+#
+# 1. Install torch for your hardware FIRST:
+#      NVIDIA GPU: pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu126
+#      CPU only:   pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+# 2. pip install -r requirements-cv.txt
+# 3. flask --app run cv-download        (about 2 GB into backend/cv_weights/)
+# 4. flask --app run cv-status --load   (should say "active": "sam2+openfashionclip")
+torch==2.14.1
+torchvision==0.29.1
+transformers==5.26.0
+open_clip_torch==4.2.2
+huggingface-hub==2.6.0

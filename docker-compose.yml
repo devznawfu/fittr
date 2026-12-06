@@ -70,6 +70,7 @@ services:
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
       # Hand CV and preference jobs to the celery-worker (message-oriented middleware).
       - USE_CELERY=true
+      - CV_BACKEND=${CV_BACKEND:-auto}
       - CACHE_BACKEND=redis
       - FRONTEND_URL=http://localhost:3000
       - S3_STORAGE_MODE=s3
@@ -89,7 +90,9 @@ services:
     volumes:
       - ./backend:/app
 
-  # 5. Celery Async Worker Queue (SAM2 & OpenFashionCLIP CV Pipeline)
+  # 5. Celery worker: the CV pipeline (SAM2 + OpenFashionCLIP, or the labelled
+  # stand-in until the weights are downloaded; check /api/health "cv") and the
+  # taste-vector updates.
   celery-worker:
     build:
       context: ./backend
@@ -101,7 +104,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: celery -A app.tasks.celery_app.celery_app worker --loglevel=info --concurrency=2
+    # One process: each one loads its own copy of SAM2 + OpenFashionCLIP, and on
+    # CPU a second process would only compete for the same cores.
+    command: celery -A app.tasks.celery_app.celery_app worker --loglevel=info --concurrency=1
     environment:
       - DATABASE_URL=postgresql://fittr_user:fittr_secret_pw@db:5432/fittr_db
       - REDIS_URL=redis://redis:6379/0
@@ -114,6 +119,7 @@ services:
       - AWS_SECRET_ACCESS_KEY=fittr_minio_secret
       - SECRET_KEY=${SECRET_KEY:-dev-only-docker-secret-key}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-only-docker-jwt-secret-key}
+      - CV_BACKEND=${CV_BACKEND:-auto}
     volumes:
       - ./backend:/app
 
