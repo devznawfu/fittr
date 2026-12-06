@@ -107,7 +107,8 @@ The course says: **follow the data.** Every arrow is an interface someone had to
 
 ### 4.2 Uploading a garment (an ETL pipeline + async middleware)
 
-1. **Extract:** the user drops a photo → `POST /api/items`. The middleware chain checks the token, the rate limit, the real file type and the size. The raw photo is saved **unchanged** to storage. An `items` row and an `async_jobs` row are created.
+0. **Guided capture (validation at the source):** the user picks a type (top, pants, shorts, skirt, shoes, socks, cap, jacket). The camera shows an outline for that type. Six checks run live: light, steady, plain background, all in frame, fills outline, right type. Each pass turns part of the outline green. All green → auto-capture. Details are in CLAUDE.md Section 10.
+1. **Extract:** the photo is sent → `POST /api/items`. The middleware chain checks the token, the rate limit, the real file type and the size. The raw photo is saved **unchanged** to storage. An `items` row and an `async_jobs` row are created.
 2. The API puts a message on the **Redis queue** and immediately returns **`202 Accepted` + `job_id`**. The user is **not** kept waiting.
 3. **Transform:** the Celery worker picks up the message → removes the background → finds the dominant colors → classifies the category → computes a 512-number **embedding**.
 4. **Load:** the worker saves the cut-out PNG, writes tags + embedding into the `items` row, and marks the job `completed` (or `failed` with a reason).
@@ -195,6 +196,9 @@ Practise answering these out loud in 2–3 sentences each.
 - **Why are photos not public?** Wardrobes are personal data. Images sit in a private bucket and are served only through signed links that expire.
 - **Where are tokens stored?** A short-lived access token is kept in memory/session storage. The refresh token is in an **httpOnly** cookie that JavaScript can't read, which protects it against XSS theft.
 
+- **Why does the camera have green-light guides?** It's data validation at the **Extract** stage of our ETL. Garbage in, garbage out: checking light, focus, background and framing *before* the photo is taken makes the tagging far more accurate than trying to fix bad photos later. Five checks are cheap pixel math in the browser. Only the "right type" check calls our server, about once a second.
+- **Did you train an AI to recognize shorts, skirts and caps?** No. We use a pretrained fashion model **zero-shot**: it compares the photo to text descriptions like "a photo of a skirt laid flat". The outline and lighting rules are our own product rules.
+
 **"Is it real?" questions — answer honestly, using Section 7**
 
 - **Is the AI real?** Answer with the current status from Section 7. The recommendation engine is **rule-based by design** (color theory + weather + vector similarity). The garment recognition models (SAM2 / OpenFashionCLIP) are either "running" or "a simpler stand-in we're replacing". Say whichever is true on defense day.
@@ -246,6 +250,7 @@ _Last updated: 2026-12-06. Branch: `docs/collaborator-guides`._
 | 2 | **Weather integration to spec**: JWT, 10-min cache, geocoding + manual city in Settings, one `WeatherContext` contract, server-side weather in `/generate` | Not started |
 | 3 | **Recommender to spec**: pgvector ANN, new tables, async preference-vector update | Not started |
 | 4 | **Real CV models** (SAM2 + OpenFashionCLIP), benchmark speed, or document the stand-in honestly | Not started |
+| 4b | **Guided capture**: camera screen, 6 live checks, green-light outline, `/api/capture/check` (CLAUDE.md §10). Designed; not built | Designed |
 | 5 | **Defense prep**: rewrite the README, demo script, seed demo account with ~15 garments | Not started |
 
 Each phase lands as its own branch + PR. Watch the PR list to follow along.
@@ -288,4 +293,5 @@ Without Docker the app uses SQLite, local file storage and a local thread pool, 
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | UI suite designed (12 mobile screens + capture spec board, on the "fittr UI Suite" canvas). Guided capture spec'd in CLAUDE.md §10. |
 | 2026-12-06 | Codebase reviewed against the planning spec. Added CLAUDE.md (spec), COLLABORATORS.md (this file) and git guardrails. Johnfranz takes over as development lead. Test suite: 24 passed. |
