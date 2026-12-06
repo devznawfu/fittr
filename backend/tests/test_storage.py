@@ -1,7 +1,9 @@
+import io
+
 from botocore.exceptions import ClientError
 from flask import Flask
 
-from app.services.s3_service import StorageService
+from app.services.s3_service import StorageService, storage_service
 
 
 class FakeS3:
@@ -24,6 +26,14 @@ class FakeS3:
         if not self.bucket_exists:
             raise ClientError({"Error": {"Code": "NoSuchBucket", "Message": "missing"}}, "PutObject")
         self.calls.append(kwargs)
+        self.objects = getattr(self, "objects", {})
+        self.objects[kwargs["Key"]] = kwargs["Body"]
+
+    def get_object(self, Bucket, Key):
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+    def generate_presigned_url(self, *args, **kwargs):
+        return "http://minio:9000/bucket/key?X-Amz-Signature=abc"
 
 
 def s3_storage(tmp_path, fake=None, **config):
@@ -68,3 +78,26 @@ def test_missing_bucket_is_not_created_on_real_s3(tmp_path):
     except ClientError:
         pass
     assert fake.created == []
+
+
+def test_s3_mode_links_go_through_the_api_not_minio(tmp_path):
+    # http://minio:9000 only resolves inside docker; the browser must get a
+    # link to our own API (the hub), which reads the bytes from storage.
+    service = s3_storage(tmp_path, S3_ENDPOINT_URL="http://minio:9000")
+    url = service.generate_signed_url("processed/u/i.png")
+    assert url.startswith("/api/items/media/processed/u/i.png?expires=")
+    assert "minio" not in url
+
+
+def test_media_endpoint_serves_s3_objects(client, monkeypatch):
+    fake = FakeS3()
+    monkeypatch.setattr(storage_service, "mode", "s3")
+    monkeypatch.setattr(storage_service, "s3_client", fake)
+    monkeypatch.setattr(storage_service, "create_missing_bucket", False)
+    storage_service.upload_file(b"PNG-bytes", "processed/u/i.png")
+    url = storage_service.generate_signed_url("processed/u/i.png")
+    res = client.get(url)
+    assert res.status_code == 200
+    assert res.mimetype == "image/png"
+    assert res.data == b"PNG-bytes"
+    assert client.get(url.replace("sig=", "sig=0")).status_code == 403

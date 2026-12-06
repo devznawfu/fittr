@@ -128,24 +128,18 @@ class StorageService:
 
     def generate_signed_url(self, key: str, expires_in: int = 3600) -> str:
         """
-        Generates a temporary signed URL. No public access allowed.
-        For S3: returns presigned GET URL.
-        For Local: returns HMAC-signed endpoint URL `/api/items/media/<key>?expires=...&sig=...`
+        Temporary HMAC-signed link to our own API:
+        `/api/items/media/<key>?expires=...&sig=...`. The media endpoint reads the
+        bytes from whichever store is active (S3/MinIO or local disk).
+
+        The browser never gets a direct storage link: the hub serves the image
+        (CLAUDE.md section 2.4), the bucket stays private, and a docker-internal
+        endpoint such as http://minio:9000 never reaches the browser, where it
+        would not resolve.
         """
         if not key:
             return ""
 
-        if self.mode == "s3" and self.s3_client:
-            try:
-                return self.s3_client.generate_presigned_url(
-                    "get_object",
-                    Params={"Bucket": self.bucket, "Key": key},
-                    ExpiresIn=expires_in
-                )
-            except Exception:
-                pass
-
-        # Local HMAC signature generator
         expires = int(time.time()) + expires_in
         sig_data = f"{key}:{expires}".encode("utf-8")
         signature = hmac.new(self.secret_key.encode("utf-8"), sig_data, hashlib.sha256).hexdigest()

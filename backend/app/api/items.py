@@ -250,8 +250,8 @@ def delete_item(item_id: str):
 @items_bp.route("/media/<path:key>", methods=["GET"])
 def serve_signed_media(key: str):
     """
-    Secure server for local storage mode.
-    Verifies HMAC signature and expiration timestamp to preserve private S3 semantics.
+    Serves garment images in every storage mode (S3/MinIO or local disk).
+    Verifies the HMAC signature and expiry, so the bucket itself stays private.
     """
     expires = request.args.get("expires")
     sig = request.args.get("sig")
