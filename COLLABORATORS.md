@@ -214,7 +214,7 @@ _Last updated: 2026-12-06. Branch: `docs/collaborator-guides`._
 
 ### ✅ Done (from the initial scaffold)
 
-- All 13 planned pages plus a capsule planner and analytics page, in the agreed earthy minimalist design
+- All 13 planned pages plus a capsule planner and analytics page, in the original earthy minimalist design (to be restyled to Thrift Zine, Phase 4c)
 - Async upload: `202` + `job_id`, job polling, background worker (Celery, or a thread pool locally)
 - Security middleware: CORS, rate limiting, JWT, Pydantic validation, real-file-type upload guard, uniform errors, audit log
 - IDOR protection on every item/outfit/job/capsule query
@@ -251,6 +251,7 @@ _Last updated: 2026-12-06. Branch: `docs/collaborator-guides`._
 | 3 | **Recommender to spec**: pgvector ANN, new tables, async preference-vector update | Not started |
 | 4 | **Real CV models** (SAM2 + OpenFashionCLIP), benchmark speed, or document the stand-in honestly | Not started |
 | 4b | **Guided capture**: camera screen, 6 live checks, green-light outline, `/api/capture/check` (CLAUDE.md §10). Designed; not built | Designed |
+| 4c | **Thrift Zine restyle**: new Tailwind tokens, fonts and textures; head-to-toe outfit stack on Today, Result and History (CLAUDE.md §3 item 5). Designed; not built | Designed |
 | 5 | **Defense prep**: rewrite the README, demo script, seed demo account with ~15 garments | Not started |
 
 Each phase lands as its own branch + PR. Watch the PR list to follow along.
@@ -293,5 +294,6 @@ Without Docker the app uses SQLite, local file storage and a local thread pool, 
 
 | Date | Change |
 |---|---|
+| 2026-12-06 | **Design direction changed** from earthy minimalist to **Thrift Zine** (textured 90s zine look + head-to-toe outfit visualizer), chosen by Johnfranz from three rounds of options. Full 12-screen suite is on the "fittr: 3 design directions" canvas, page "Thrift Zine · full suite". CLAUDE.md §3 item 5 updated. |
 | 2026-12-06 | UI suite designed (12 mobile screens + capture spec board, on the "fittr UI Suite" canvas). Guided capture spec'd in CLAUDE.md §10. |
 | 2026-12-06 | Codebase reviewed against the planning spec. Added CLAUDE.md (spec), COLLABORATORS.md (this file) and git guardrails. Johnfranz takes over as development lead. Test suite: 24 passed. |
