@@ -330,3 +330,107 @@ html, body {
 /* Bottom navigation bar. */
 .zine-nav a { min-height: 44px; display: inline-flex; align-items: center; }
 .zine-nav a:focus-visible { outline: 3px solid #E8B53A; outline-offset: 2px; }
+
+/* ---- Phase 6: the daily issue, flat-lay, motion -------------------------
+   Motion rules (CLAUDE.md section 3, item 5): calm mode gets short fades and
+   no rotation or flips; prefers-reduced-motion switches every animation off
+   (rule near the top of this file). Animations use the individual translate /
+   scale properties so they never clobber an element's own transform (tilt). */
+
+/* The cover: the one hero on Today. */
+.zine-cover {
+  position: relative;
+  background: #FFFDF7;
+  border: 2px solid #1C1A17;
+  padding: 10px 14px 12px;
+  overflow: hidden;
+}
+.zine .zine-cover { box-shadow: 4px 4px 0 0 #1C1A17 !important; }
+.zine-cover-mast {
+  font-family: var(--font-anton), Impact, sans-serif;
+  text-transform: uppercase;
+  font-size: 92px;
+  line-height: 0.82;
+  letter-spacing: -0.01em;
+  color: #D9432B;
+  margin: 0;
+}
+.zine-cover-stage { perspective: 1400px; }
+
+/* Page enter (every route change). */
+@keyframes zine-enter { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+.zine-enter { animation: zine-enter 200ms ease-out both; }
+.zine-calm .zine-enter { animation-duration: 120ms; }
+
+@keyframes fx-fade { from { opacity: 0; } to { opacity: 1; } }
+.fx-calm-in { animation: fx-fade 220ms ease-out both; }
+
+/* A: page turn. The old cover turns away on its left edge and darkens as it
+   goes, the new one lies underneath. */
+@keyframes fx-turn-out {
+  0% { transform: rotateY(0deg); filter: brightness(1); }
+  100% { transform: rotateY(-100deg); filter: brightness(0.55); }
+}
+.fx-turn-out {
+  transform-origin: 0 50%;
+  backface-visibility: hidden;
+  animation: fx-turn-out 680ms cubic-bezier(0.5, 0.05, 0.6, 0.95) both;
+}
+
+/* B: print run. The new cover feeds out top-down under a copier light bar,
+   starting as a harsh black-and-white photocopy and settling into color. */
+@keyframes fx-print-feed { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes fx-print-develop {
+  0%, 55% { filter: grayscale(1) contrast(1.8) brightness(1.08); }
+  100% { filter: none; }
+}
+@keyframes fx-print-bar { from { top: -24px; } to { top: 100%; } }
+.fx-print-in {
+  animation: fx-print-feed 760ms steps(14, end) both, fx-print-develop 900ms ease-out both;
+}
+.fx-print-in::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 24px;
+  z-index: 60;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(232, 181, 58, 0) 0%, rgba(255, 253, 247, 0.95) 45%, rgba(143, 227, 161, 0.55) 60%, rgba(232, 181, 58, 0) 100%);
+  animation: fx-print-bar 760ms linear both;
+}
+
+/* C: paste-up. The masthead is already printed; pieces drop onto the cover
+   one by one (--i staggers them), captions follow. */
+@keyframes fx-paste { from { opacity: 0; translate: 0 -28px; scale: 1.08; } to { opacity: 1; translate: 0 0; scale: 1; } }
+.fx-paste-in .zine-piece { animation: fx-paste 420ms cubic-bezier(0.2, 0.8, 0.3, 1.15) both; animation-delay: calc(var(--i, 0) * 140ms + 80ms); }
+.fx-paste-in [role="listitem"] { animation: fx-fade 240ms ease-out both; animation-delay: 620ms; }
+
+/* The score seal lands like a rubber stamp. */
+@keyframes fx-stamp { 0% { opacity: 0; scale: 1.8; } 70% { opacity: 1; scale: 0.94; } 100% { opacity: 1; scale: 1; } }
+.fx-stamp > .zine-seal { animation: fx-stamp 260ms cubic-bezier(0.3, 1.4, 0.5, 1) both; animation-delay: var(--stamp-delay, 0ms); }
+
+/* The score receipt prints out, line by line. */
+@keyframes fx-receipt { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -16px 0); } }
+.fx-receipt { animation: fx-receipt 720ms steps(9, end) both; }
+
+/* Color swatch filter chips (closet). */
+.zine-swatch {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  color: #1C1A17;
+}
+.zine-swatch-dot { width: 22px; height: 22px; border: 1.5px solid #1C1A17; display: block; }
+.zine-swatch[aria-pressed="true"] .zine-swatch-dot { outline: 2px solid #1C1A17; outline-offset: 2px; }
+.zine-swatch[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }

@@ -8,6 +8,8 @@ import { ScoreReceipt, Seal } from "../../../components/zine/Stamps";
 import { useAuth } from "../../../hooks/useAuth";
 import { outfitsApi } from "../../../lib/api";
 import { useTemp } from "../../../lib/prefs";
+import { useMotion } from "../../../lib/motion";
+import { play } from "../../../lib/sound";
 import { scorePercent, statusStamp } from "../../../lib/zine";
 
 const AFTER = {
@@ -26,6 +28,7 @@ function Heart({ filled }) {
 
 function ResultBoard({ id }) {
   const temp = useTemp();
+  const { level } = useMotion();
   const [outfit, setOutfit] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -36,7 +39,11 @@ function ResultBoard({ id }) {
     let alive = true;
     outfitsApi
       .getOutfit(id)
-      .then((data) => alive && setOutfit(data.outfit))
+      .then((data) => {
+        if (!alive) return;
+        setOutfit(data.outfit);
+        play("print", 9); // the receipt prints out (silent unless Sounds is on)
+      })
       .catch((err) => alive && setLoadError(err.status === 404 ? "This fit isn't in your closet." : err.message))
       .finally(() => alive && setLoading(false));
     return () => {
@@ -45,6 +52,7 @@ function ResultBoard({ id }) {
   }, [id]);
 
   const feedback = async (status) => {
+    play("thud");
     setBusy(status);
     setActionError("");
     try {
@@ -85,10 +93,19 @@ function ResultBoard({ id }) {
   const last = words.pop();
   const logged = outfit.status && outfit.status !== "generated";
 
-  const seal = logged ? (
-    <Seal className="absolute right-0 top-0" big={statusStamp(outfit.status).text} caption="logged" />
-  ) : (
-    <Seal className="absolute right-0 top-0" big={scorePercent(outfit.score) ?? "—"} caption="match" />
+  // Keyed on the status, so a new answer stamps down again (full motion only).
+  const seal = (
+    <span
+      key={outfit.status || "generated"}
+      className={`absolute right-0 top-0 ${level === "full" ? "fx-stamp" : ""}`}
+      style={{ "--stamp-delay": logged ? "0ms" : "560ms" }}
+    >
+      {logged ? (
+        <Seal big={statusStamp(outfit.status).text} caption="logged" />
+      ) : (
+        <Seal big={scorePercent(outfit.score) ?? "—"} caption="match" />
+      )}
+    </span>
   );
 
   return (
@@ -117,7 +134,7 @@ function ResultBoard({ id }) {
       </div>
 
       <OutfitStack items={outfit.items} />
-      <ScoreReceipt score={outfit.score} metrics={outfit.metrics} />
+      <ScoreReceipt score={outfit.score} metrics={outfit.metrics} printing={level === "full"} />
 
       <div aria-live="polite">
         {logged && AFTER[outfit.status] && <Notice tone="info">{AFTER[outfit.status]}</Notice>}

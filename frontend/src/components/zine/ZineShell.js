@@ -86,6 +86,7 @@ export function Dateline({ left, right }) {
 export default function ZineShell({ title, children, nav = true, requireAuth = true, wide = false, authWhat }) {
   const { user, loading } = useAuth();
   const { calm } = usePrefs();
+  const { pathname } = useRouter();
 
   let body = children;
   if (requireAuth && loading) {
@@ -100,7 +101,9 @@ export default function ZineShell({ title, children, nav = true, requireAuth = t
         <title>{title ? `${title} · fittr` : "fittr"}</title>
       </Head>
       <div className="zine-checker" aria-hidden="true" />
-      <main className={`mx-auto px-[18px] pt-6 ${nav ? "pb-28" : "pb-10"} ${wide ? "max-w-md md:max-w-3xl" : "max-w-md"}`}>
+      {/* Keyed on the route so each new page plays the short enter motion
+          (CSS only; off with reduced motion, shorter in calm mode). */}
+      <main key={pathname} className={`zine-enter mx-auto px-[18px] pt-6 ${nav ? "pb-28" : "pb-10"} ${wide ? "max-w-md md:max-w-3xl" : "max-w-md"}`}>
         {body}
       </main>
       {nav && user && <BottomNav />}
