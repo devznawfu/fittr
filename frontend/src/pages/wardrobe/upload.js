@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import Head from "next/head";
-import Link from "next/link";
 import { itemsApi } from "../../lib/api";
 import { useAuth } from "../../hooks/useAuth";
+import ZineShell from "../../components/zine/ZineShell";
 import { compressImage } from "../../lib/imageCompression";
 import TypePicker from "../../components/capture/TypePicker";
 import LiveGuide from "../../components/capture/LiveGuide";
@@ -16,22 +15,8 @@ const POLL_MS = 1500;
  * normal POST /api/items, plus capture_type and capture_checks (no checks =
  * gallery photo, which the server marks for review).
  */
-function SignedOut() {
-  return (
-    <section className="zine-card zine-shadow p-5 space-y-3">
-      <span className="zine-stamp text-lg">Signed out</span>
-      <p className="text-sm">
-        Sign in with Google first. Your photos are saved to your own closet, so the camera needs to know who you are.
-      </p>
-      <Link href="/login" className="zine-btn zine-btn-primary w-full">
-        Sign in
-      </Link>
-    </section>
-  );
-}
-
 export default function UploadPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   const [step, setStep] = useState("pick"); // pick | camera | processing
   const [captureType, setCaptureType] = useState(null);
   const [checks, setChecks] = useState(null);
@@ -107,51 +92,35 @@ export default function UploadPage() {
   };
 
   return (
-    <div className="zine zine-grain min-h-screen">
-      <Head>
-        <title>Add a piece · fittr</title>
-      </Head>
-      <header className="max-w-md mx-auto px-5 pt-5 pb-3 flex items-center justify-between">
-        <Link href="/wardrobe" className="zine-btn zine-btn-paper">
-          &larr; Closet
-        </Link>
-        <span className="zine-display text-3xl">
-          fittr<span className="text-zine-tomato">.</span>
-        </span>
-      </header>
-      <div className="zine-checker" aria-hidden="true" />
-      <main className="max-w-md mx-auto px-5 py-6">
-        {authLoading && <p className="zine-note text-lg text-zine-ink-muted">checking who you are...</p>}
-        {!authLoading && !user && step !== "processing" && <SignedOut />}
-        {!authLoading && user && step === "pick" && (
-          <TypePicker
-            onPick={(t) => {
-              setCaptureType(t);
-              setStep("camera");
-            }}
-          />
-        )}
-        {!authLoading && user && step === "camera" && captureType && (
-          <LiveGuide
-            key={captureType.key}
-            captureType={captureType}
-            onCapture={submit}
-            onGallery={onGallery}
-            onBack={() => setStep("pick")}
-          />
-        )}
-        {step === "processing" && (
-          <ProcessingReceipt
-            captureType={captureType}
-            checks={checks}
-            job={job}
-            item={item}
-            error={error}
-            onAnother={startOver}
-            onRetry={lastUpload.current ? () => submit(lastUpload.current.file, lastUpload.current.capturedChecks) : null}
-          />
-        )}
-      </main>
-    </div>
+    <ZineShell title="Add a piece" nav={step !== "camera"} authWhat="the camera (your photos go to your own closet)">
+      {user && step === "pick" && (
+        <TypePicker
+          onPick={(t) => {
+            setCaptureType(t);
+            setStep("camera");
+          }}
+        />
+      )}
+      {user && step === "camera" && captureType && (
+        <LiveGuide
+          key={captureType.key}
+          captureType={captureType}
+          onCapture={submit}
+          onGallery={onGallery}
+          onBack={() => setStep("pick")}
+        />
+      )}
+      {user && step === "processing" && (
+        <ProcessingReceipt
+          captureType={captureType}
+          checks={checks}
+          job={job}
+          item={item}
+          error={error}
+          onAnother={startOver}
+          onRetry={lastUpload.current ? () => submit(lastUpload.current.file, lastUpload.current.capturedChecks) : null}
+        />
+      )}
+    </ZineShell>
   );
 }
