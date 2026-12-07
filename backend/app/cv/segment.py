@@ -11,6 +11,8 @@ BORDER_FRACTION = 0.04
 FOREGROUND_DISTANCE = 36.0
 MIN_MASK_SHARE = 0.05
 MAX_MASK_SHARE = 0.98
+EDGE_BAND = 0.02  # outer 2% of the photo
+MAX_EDGE_SHARE = 0.6  # a mask covering more of that band than this swallowed the background
 BOX_PAD = 0.04
 CROP_PAD = 15
 
@@ -64,9 +66,22 @@ def mask_share_of_box(box: Box, w: int, h: int) -> float:
     return ((x1 - x0) * (y1 - y0)) / float(max(1, w * h))
 
 
+def edge_share(mask: np.ndarray, fraction: float = EDGE_BAND) -> float:
+    """Share of the photo's outer edge band that the mask covers."""
+    h, w = mask.shape
+    b = max(1, int(round(min(h, w) * fraction)))
+    ring = np.concatenate([mask[:b].ravel(), mask[-b:].ravel(), mask[b:-b, :b].ravel(), mask[b:-b, -b:].ravel()])
+    return float(ring.mean()) if ring.size else 0.0
+
+
 def mask_is_reliable(mask: np.ndarray) -> bool:
-    share = float(mask.mean()) if mask.size else 0.0
-    return MIN_MASK_SHARE <= share <= MAX_MASK_SHARE
+    """Too small, too big, or running along most of the photo's edge (the
+    background was swallowed, e.g. a busy wall or rug) -> not trusted. A garment
+    that only runs off one side (a close shot) still counts."""
+    if not mask.size:
+        return False
+    share = float(mask.mean())
+    return MIN_MASK_SHARE <= share <= MAX_MASK_SHARE and edge_share(mask) <= MAX_EDGE_SHARE
 
 
 def _dilate(mask: np.ndarray, radius: int) -> np.ndarray:
