@@ -7,12 +7,22 @@ import Notice from "../components/zine/Notice";
 import { useAuth } from "../hooks/useAuth";
 import { userApi } from "../lib/api";
 import { setPref, usePrefs } from "../lib/prefs";
+import { play } from "../lib/sound";
+
+// How NEXT ISSUE on Today turns to the new cover (Phase 6). Three versions to
+// try until the team picks one; then this picker goes away.
+const COVER_FX = [
+  { id: "turn", label: "Page turn", note: "the old cover turns away like a page" },
+  { id: "print", label: "Print run", note: "the new cover feeds out of a copier" },
+  { id: "paste", label: "Paste-up", note: "the pieces get pasted on one by one" },
+];
 import { issueDate } from "../lib/zine";
 
 const TOGGLES = [
   { key: "fahrenheit", label: "Show °F instead of °C" },
   { key: "calm", label: "Calm mode (less grain, no tilt)" },
   { key: "buzz", label: "Buzz when the camera snaps" },
+  { key: "sound", label: "Sounds (quiet; calm mode mutes them)" },
 ];
 
 function initials(name) {
@@ -135,7 +145,7 @@ function MemberPage() {
                 </button>
               </form>
             ) : (
-              <p className="zine-display text-[26px] truncate">{user?.name || "Student"}</p>
+              <p className="zine-display text-[26px] truncate">{user?.name || (user?.email || "").split("@")[0]}</p>
             )}
             <p className="text-[11px] mt-1 truncate">{user?.email}</p>
             <p className="inline-block mt-1 px-1.5 border-[1.5px] border-zine-cobalt text-zine-cobalt text-[10px] font-bold">
@@ -166,7 +176,10 @@ function MemberPage() {
               role="switch"
               aria-checked={Boolean(prefs[t.key])}
               aria-labelledby={`pref-${t.key}`}
-              onClick={() => setPref(t.key, !prefs[t.key])}
+              onClick={() => {
+                setPref(t.key, !prefs[t.key]);
+                if (t.key === "sound" && !prefs.sound) setTimeout(() => play("thud"), 0); // a sample
+              }}
               className="zine-switch"
             >
               <span />
@@ -174,6 +187,32 @@ function MemberPage() {
           </div>
         ))}
       </section>
+
+      <fieldset className="mt-4">
+        <legend className="text-[11px] font-bold uppercase">Try the cover: how Next issue turns the page</legend>
+        <div className="grid grid-cols-3 gap-2 mt-2" role="radiogroup" aria-label="Cover transition">
+          {COVER_FX.map((f) => {
+            const on = (prefs.issueFx || "turn") === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setPref("issueFx", f.id)}
+                className={`min-h-[64px] px-2 py-1.5 text-left border-2 border-zine-ink ${on ? "bg-zine-ink text-zine-paper" : "border-dashed"}`}
+              >
+                <span className="block text-[11px] font-bold uppercase">
+                  {on ? "✓ " : ""}
+                  {f.label}
+                </span>
+                <span className="block zine-note text-[13px] leading-tight">{f.note}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[10px] text-zine-ink-muted mt-1.5">Calm mode and your device&apos;s reduced-motion setting use a short fade instead.</p>
+      </fieldset>
 
       <p className="text-[11px] mt-4 leading-relaxed">
         <b>STYLE:</b> {user?.style_preference || "not set"} · <b>SHAPE:</b> {user?.body_type || "not set"} · <b>SIZES:</b>{" "}
