@@ -61,17 +61,21 @@ export default function OutfitStack({ items, scale = 1, overlay = null, linkPiec
             className="relative flex justify-center items-center"
             style={{ height: row.height, marginTop: -row.tuck, zIndex: row.z }}
           >
-            {row.pieces.map(({ item, role }, p) => {
+            {row.pieces.map(({ item, role, drawHeight, anchor }, p) => {
               number += 1;
               const side = row.pieces.length === 2 ? (p === 0 ? "left" : "right") : r % 2 === 0 ? "right" : "left";
               return (
                 <React.Fragment key={item.id || `${row.kind}-${p}`}>
                   <span
-                    className="zine-piece absolute inset-0 flex justify-center items-center pointer-events-none"
+                    className={`zine-piece absolute inset-0 flex justify-center pointer-events-none ${anchor === "top" ? "items-start" : "items-center"}`}
                     style={ROLE_STYLE[role]}
                     aria-hidden="true"
                   >
-                    <Cutout item={item} label="" maxHeight={row.height} className={`${ROLE_WIDTH[role]} h-full`} />
+                    {drawHeight ? (
+                      <Cutout item={item} label="" maxHeight={drawHeight} className={ROLE_WIDTH[role]} />
+                    ) : (
+                      <Cutout item={item} label="" maxHeight={row.height} className={`${ROLE_WIDTH[role]} h-full`} />
+                    )}
                   </span>
                   <Caption item={item} number={number} side={side} link={linkPieces} />
                 </React.Fragment>

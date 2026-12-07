@@ -41,6 +41,20 @@ test("one scale for the whole look", () => {
   assert.deepEqual(flatLay([]), []);
 });
 
+test("shorts hang from the waistband at half height; the row keeps its height", () => {
+  const withShorts = flatLay([...fit.filter((it) => it.id !== "jeans"), { id: "shorts", slot: "bottom", subcategory: "shorts" }]);
+  const withJeans = flatLay(fit);
+  assert.deepEqual(withShorts.map((r) => r.height), withJeans.map((r) => r.height));
+  const piece = withShorts[2].pieces[0];
+  assert.equal(piece.drawHeight, Math.round(withShorts[2].height / 2));
+  assert.equal(piece.anchor, "top");
+  // Found by the capture type too, and scaled with the look.
+  const captured = flatLay([{ id: "s", slot: "bottom", capture_type: "shorts" }], 0.5)[0].pieces[0];
+  assert.equal(captured.drawHeight, Math.round(flatLay([{ id: "j", slot: "bottom" }], 0.5)[0].height / 2));
+  // Everything else is drawn to fill its row, as before.
+  withJeans.forEach((r) => r.pieces.forEach((p) => assert.equal(p.drawHeight, undefined)));
+});
+
 test("cover lines: a typed name wins, else the tags", () => {
   assert.equal(displayName({ color: "denim", subcategory: "t-shirt" }), "denim t-shirt");
   assert.equal(displayName({ name: "Dad's hoodie", color: "gray", subcategory: "hoodie" }), "Dad's hoodie");

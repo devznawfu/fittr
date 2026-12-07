@@ -105,12 +105,23 @@ export function flatLay(items, scale = 1) {
   else if (layer || top) push("torso", [{ item: layer || top, role: "solo" }]);
   push("bottom", (bySlot.bottom || []).slice(0, 1).map((item) => ({ item, role: "solo" })));
   push("footwear", (bySlot.footwear || []).slice(0, 1).map((item) => ({ item, role: "solo" })));
-  return rows.map((row, i) => ({
-    ...row,
-    height: Math.round(FLAT_HEIGHT[row.kind] * scale),
-    tuck: i === 0 ? 0 : Math.round(FLAT_TUCK[row.kind] * scale),
-    z: rows.length - i,
-  }));
+  return rows.map((row, i) => {
+    const height = Math.round(FLAT_HEIGHT[row.kind] * scale);
+    return {
+      ...row,
+      // Shorts stop at the knee: drawn at half the row, hanging from the
+      // waistband, so the gap below reads as legs. The row (and everything
+      // under it) keeps its height. Known from the tag, not the photo.
+      pieces: row.pieces.map((p) => (isShorts(p.item) ? { ...p, drawHeight: Math.round(height / 2), anchor: "top" } : p)),
+      height,
+      tuck: i === 0 ? 0 : Math.round(FLAT_TUCK[row.kind] * scale),
+      z: rows.length - i,
+    };
+  });
+}
+
+function isShorts(item) {
+  return (item?.subcategory || "").trim().toLowerCase() === "shorts" || item?.capture_type === "shorts";
 }
 
 /** Handwritten note under the label, e.g. "navy, worn 9×". */
