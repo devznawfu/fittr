@@ -1,106 +1,154 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import Layout from "../components/Layout";
-import OutfitCard from "../components/OutfitCard";
+import { useRouter } from "next/router";
+import ZineShell, { Dateline } from "../components/zine/ZineShell";
+import { OutfitThumb } from "../components/zine/OutfitStack";
+import { StatusStamp } from "../components/zine/Stamps";
+import Notice from "../components/zine/Notice";
+import { useAuth } from "../hooks/useAuth";
 import { outfitsApi } from "../lib/api";
+import { useTemp } from "../lib/prefs";
+import { issueDate, outfitNames } from "../lib/zine";
 
-export default function HistoryPage() {
-  const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const loadHistory = async () => {
-    setLoading(true);
-    try {
-      const data = await outfitsApi.getHistory();
-      setHistory(data.history || []);
-    } catch (err) {
-      console.error("Failed to load outfit history:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+/**
+ * BACK ISSUES: the last 50 fits (status stamp per row) and the favorites, as
+ * two folder tabs. /favorites lands on the second tab.
+ */
+function BackIssues() {
+  const router = useRouter();
+  const temp = useTemp();
+  const tab = router.query.tab === "favorites" ? "favorites" : "history";
+  const [history, setHistory] = useState(null);
+  const [favorites, setFavorites] = useState(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    loadHistory();
+    Promise.all([outfitsApi.getHistory(), outfitsApi.getFavorites()])
+      .then(([h, f]) => {
+        setHistory(h.history || []);
+        setFavorites(f.favorites || []);
+      })
+      .catch((err) => setError(err.message || "Couldn't load your back issues."));
   }, []);
 
-  const handleFeedback = async (outfitId, status) => {
+  const showTab = (next) => router.replace({ pathname: "/history", query: next === "favorites" ? { tab: next } : {} }, undefined, { shallow: true });
+
+  const unfavorite = async (id) => {
+    setError("");
     try {
-      await outfitsApi.submitFeedback(outfitId, status);
-      setHistory((prev) =>
-        prev.map((o) => (o.id === outfitId ? { ...o, status } : o))
-      );
+      await outfitsApi.toggleFavorite(id, false);
+      setFavorites((prev) => prev.filter((o) => o.id !== id));
     } catch (err) {
-      alert("Failed to submit feedback: " + err.message);
+      setError(err.message || "Couldn't update favorites.");
     }
   };
 
-  const handleToggleFavorite = async (outfitId, isFav) => {
-    try {
-      await outfitsApi.toggleFavorite(outfitId, isFav);
-      setHistory((prev) =>
-        prev.map((o) => (o.id === outfitId ? { ...o, is_favorite: isFav } : o))
-      );
-    } catch (err) {
-      alert("Failed to update favorite: " + err.message);
-    }
+  const meta = (o) => {
+    const w = o.weather_context || {};
+    return [o.occasion, typeof w.temperature === "number" ? temp(w.temperature) : null, w.is_raining ? "rain" : null]
+      .filter(Boolean)
+      .join(" · ")
+      .toUpperCase();
   };
 
   return (
-    <Layout>
-      <div className="space-y-8 pb-16">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#3B322C]/10 pb-6">
-          <div>
-            <h1 className="text-2xl font-semibold text-[#3B322C]">Outfit History & Logs</h1>
-            <p className="text-xs text-[#3B322C]/60 mt-1">
-              Complete archive of past AI outfit generations, wear signals, and training feedback.
-            </p>
-          </div>
-
-          <Link
-            href="/roulette"
-            className="px-4 py-2.5 rounded-xl bg-[#E27D60] text-[#F9F6F0] text-xs font-semibold hover:bg-[#E27D60]/90 self-start sm:self-center"
-          >
-            Roll Next Look
+    <>
+      <Dateline
+        left={
+          <Link href="/dashboard" className="min-h-[44px] inline-flex items-center">
+            ← Today
           </Link>
-        </div>
+        }
+        right="Last 50 fits"
+      />
+      <h1 className="zine-display text-[54px] mt-1">
+        Back <span className="text-zine-tomato">issues</span>
+      </h1>
 
-        {/* Outfit Grouping Cards */}
-        {loading ? (
-          <div className="py-20 text-center text-xs text-[#3B322C]/50">
-            Loading outfit history log...
-          </div>
-        ) : history.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {history.map((outfit) => (
-              <OutfitCard
-                key={outfit.id}
-                outfit={outfit}
-                onToggleFavorite={handleToggleFavorite}
-                showFeedbackActions={true}
-                onFeedback={handleFeedback}
-              />
-            ))}
+      <div className="zine-tabs mt-3" role="group" aria-label="Show">
+        <button type="button" className="zine-tab" aria-pressed={tab === "history"} onClick={() => showTab("history")}>
+          History
+        </button>
+        <button type="button" className="zine-tab" aria-pressed={tab === "favorites"} onClick={() => showTab("favorites")}>
+          Favorites{favorites ? ` (${favorites.length})` : ""}
+        </button>
+      </div>
+
+      {error && <Notice title="Something didn't load">{error}</Notice>}
+      {!history && !error && <p className="zine-note text-lg mt-6 text-zine-ink-muted">digging through the pile...</p>}
+
+      {tab === "history" && history && (
+        history.length === 0 ? (
+          <div className="mt-6 text-center space-y-3">
+            <p className="zine-note text-xl">no back issues yet</p>
+            <Link href="/roulette" className="zine-btn zine-btn-primary">
+              Mix your first fit →
+            </Link>
           </div>
         ) : (
-          <div className="p-16 rounded-2xl bg-[#F2ECE0]/40 border border-[#3B322C]/10 text-center space-y-3">
-            <h3 className="text-sm font-semibold text-[#3B322C]">No outfit history recorded</h3>
-            <p className="text-xs text-[#3B322C]/60 max-w-sm mx-auto">
-              Generated looks and your wear signals will automatically accumulate here.
-            </p>
-            <div className="pt-2">
-              <Link
-                href="/roulette"
-                className="px-4 py-2 rounded-xl bg-[#E27D60] text-[#F9F6F0] text-xs font-semibold"
-              >
-                Generate First Outfit
-              </Link>
-            </div>
-          </div>
-        )}
-      </div>
-    </Layout>
+          <ul>
+            {history.map((o) => (
+              <li key={o.id}>
+                <Link href={`/roulette/result/${o.id}`} className="zine-row flex items-center gap-3 py-2.5">
+                  <OutfitThumb items={o.items} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block zine-display text-[22px]">
+                      {issueDate(o.created_at)}
+                      {o.is_favorite && <span className="text-zine-tomato text-base" aria-label="favorite"> ♥</span>}
+                    </span>
+                    <span className="block text-[10px] font-bold mt-0.5">{meta(o)}</span>
+                    <span className="block zine-note text-[15px] truncate">{outfitNames(o.items) || o.name}</span>
+                  </span>
+                  <StatusStamp status={o.status} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )
+      )}
+
+      {tab === "favorites" && favorites && (
+        favorites.length === 0 ? (
+          <p className="zine-note text-xl mt-6">no favorites yet. tap the heart on a fit you love.</p>
+        ) : (
+          <ul className="grid grid-cols-2 md:grid-cols-4 gap-x-3.5 gap-y-5 pt-6 px-1">
+            {favorites.map((o, i) => (
+              <li key={o.id} className="relative">
+                <Link
+                  href={`/roulette/result/${o.id}`}
+                  className="zine-polaroid zine-rot"
+                  style={{ "--r": `${[-2, 1.5, 1, -1.5][i % 4]}deg` }}
+                >
+                  <span className="flex justify-center">
+                    <OutfitThumb items={o.items} width={120} height={140} />
+                  </span>
+                  <span className="block zine-note text-[17px] mt-1.5 truncate">{outfitNames(o.items) || o.name}</span>
+                  <span className="block text-[10px] font-bold">{issueDate(o.created_at)} · {meta(o)}</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => unfavorite(o.id)}
+                  aria-label="Remove from favorites"
+                  className="absolute -right-2 -top-3 w-11 h-11 rounded-full bg-zine-tomato-button border-[1.5px] border-zine-ink flex items-center justify-center"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFDF7" aria-hidden="true">
+                    <path d="M12 20s-7-4.4-9-8.6C1.5 8 3.5 5 6.8 5c2 0 3.4 1.2 5.2 3.2C13.8 6.2 15.2 5 17.2 5c3.3 0 5.3 3 3.8 6.4C19 15.6 12 20 12 20z" />
+                  </svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )
+      )}
+    </>
   );
 }
 
+export default function HistoryPage() {
+  const { user } = useAuth();
+  return (
+    <ZineShell title="Back issues" wide authWhat="your back issues">
+      {user && <BackIssues />}
+    </ZineShell>
+  );
+}
