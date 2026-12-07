@@ -13,7 +13,10 @@
 | `backend/app/api/items.py` | Upload reads `capture_type` / `capture_checks` |
 | `frontend/src/lib/capture/checks.js` | Checks 1-5 as pure functions on `{data, width, height}` RGBA frames (no DOM; `node --test`) |
 | `frontend/src/lib/capture/outlines.js` | The 8 outlines as polygons in normalized coordinates, + rasterizer |
-| `frontend/src/components/capture/*` | Type picker, live guide, processing receipt (Thrift Zine) |
+| `frontend/src/lib/capture/typeCheck.js` | Check 6 client state: 1 request/s, "not checked" on 503/timeout, staleness |
+| `frontend/src/lib/capture/frames.js` | The viewfinder's 3:4 crop, used for analysis frames, check-6 frames and the photo |
+| `frontend/src/hooks/useGuidedCamera.js` | Camera, ~10 fps analysis loop, auto-capture, track cleanup |
+| `frontend/src/components/capture/*` | Type picker, viewfinder, checklist, live guide, processing receipt (Thrift Zine) |
 | `frontend/src/pages/wardrobe/upload.js` | The 3-step flow |
 
 ## Check endpoint
@@ -37,15 +40,19 @@ Middleware order: JWT -> rate limit (2 per 1 s, per user) -> Pydantic `type`
   line (not a mutation), no image logged.
 
 **Exception to section 11 ("never block a request thread on CV").** This is one
-bounded CLIP forward pass (~70 ms CPU, less on GPU), and section 6 requires a
-synchronous answer in < 500 ms. The rule exists for the multi-second pipeline,
-which stays async. Written into CLAUDE.md section 11.
+bounded CLIP forward pass, and section 6 requires a synchronous answer in
+< 500 ms. The rule exists for the multi-second pipeline, which stays async.
+Written into CLAUDE.md section 11. Measured over HTTP on 127.0.0.1 (real
+models, 224 px JPEG frames of the test photos): GPU median 20-80 ms; Docker CPU
+median ~55 ms, worst 233 ms. The models do one throwaway image pass at load,
+because the first CUDA pass otherwise took 773 ms.
 
 **Where the models live.** The API process needs OpenFashionCLIP for this
 endpoint, so it warms the models up at start in both modes (local thread pool
-and Celery). In Docker that is roughly +750 MB RAM in the `backend` container
-(OpenFashionCLIP ViT-B-32 + SAM2-tiny). Loading only CLIP in the API was
-considered and rejected: a second loading path for a small saving.
+and Celery). gunicorn runs 1 process x 8 threads so only one copy is loaded;
+the `backend` container measured ~1.6 GB RAM with the models loaded (CPU).
+Loading only CLIP in the API was considered and rejected: a second loading path
+for a modest saving.
 
 ## Upload
 
@@ -83,7 +90,10 @@ Outline polygons are in normalized [0,1] coordinates of that frame.
    held for 500 ms.
 3. Plain background: ring = pixels outside the outline's bounding box grown by 6%;
    Sobel edge density (|g| > 60) in the ring < 8%, and the RGB distance between the
-   ring median and the inner (inside-outline) median > 40.
+   ring median and the inner median > 40. "Inner" is the outline's central core
+   (each polygon scaled to 50% about its own center): measured over the whole
+   outline, a garment that is still too small reads as "background" and the
+   user gets the wrong hint instead of "move closer".
 4. All in frame: foreground = pixels with RGB distance > 40 from the ring median
    (after check 3 passed); fewer than 0.5% of the outermost 2-pixel border are
    foreground.
