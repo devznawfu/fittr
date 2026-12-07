@@ -84,7 +84,7 @@ If the frontend called Google, Open-Meteo, the database and the worker directly,
 | 2 | Rate limiter | Per-user/IP limits; tighter on auth and uploads | `@rate_limit` |
 | 3 | JWT auth | Validate the bearer token and attach `g.user_id`. Applies to all `/api/*` except `/api/auth/*` and `/api/health` | `@jwt_required` |
 | 4 | Request validation | Pydantic schema check before the handler runs | `@validate_request(Schema)` |
-| 5 | File upload guard | Sniff the real image type (not the extension), cap the size, check dimensions | `validate_image_upload()` |
+| 5 | File upload guard | Sniff the real image type (not the extension), cap the size, check dimensions | `validate_image_upload()`; the capture frame guard in `api/capture.py::_read_frame()` |
 | 6 | Async job dispatcher | Hand CV and preference-vector work to the queue (Celery when `USE_CELERY`, else a local thread pool); never run it on a request thread | `tasks/dispatch.py::dispatch()`, via `dispatch_cv_pipeline()` and `dispatch_preference_update()` |
 | 7 | Error handler | Uniform JSON error shape; no stack traces in responses | `register_error_handlers()` |
 | 8 | Audit log | Structured log line for auth events and item mutations | `audit_log()` |
@@ -155,7 +155,7 @@ Current tables are marked ✅. Tables still to build are marked 🔲.
 | Table | Key columns | Status |
 |---|---|---|
 | `users` | `id`, `google_id` (unique), `email` (unique), `name`, `avatar_url`, `body_type`, `style_preference`, `sizes` (JSON), `onboarding_completed`, `home_location` (JSON: saved weather city `{name, country, admin1, latitude, longitude}`) | ✅ (`password_hash` removed, Phase 1; `home_location` added, Phase 2) |
-| `items` | `id`, `user_id`, `name`, `category` ∈ {upperwear, lowerwear, footwear, outerwear, accessories}, `subcategory`, `color`, `secondary_color`, `style_tags`, `season`, `weather_suitability` {min_temp, max_temp, rain_safe}, `raw_image_key`, `processed_image_key`, `embedding` vector(512), `needs_review`, `cv_backend` ∈ {sam2+openfashionclip, heuristic} (NULL = heuristic), `status` ∈ {processing, ready, failed}, `wear_count`, `last_worn_at` | ✅ (add `status`; `cv_backend` added, Phase 4) |
+| `items` | `id`, `user_id`, `name`, `category` ∈ {upperwear, lowerwear, footwear, outerwear, accessories}, `subcategory`, `color`, `secondary_color`, `style_tags`, `season`, `weather_suitability` {min_temp, max_temp, rain_safe}, `raw_image_key`, `processed_image_key`, `embedding` vector(512), `needs_review`, `cv_backend` ∈ {sam2+openfashionclip, heuristic} (NULL = heuristic), `capture_type` (guided capture type, NULL = plain upload), `status` ∈ {processing, ready, failed}, `wear_count`, `last_worn_at` | ✅ (add `status`; `cv_backend` added, Phase 4; `capture_type` added, Phase 4b) |
 | `async_jobs` | `id`, `user_id`, `item_id`, `status` ∈ {queued, processing, completed, failed}, `progress`, `current_step`, `error_message` | ✅ |
 | `outfits` | `id`, `user_id`, `score`, `weather_context` (JSON), `occasion`, `status`, `is_favorite`, `created_at` | ✅ (`score` added, Phase 3) |
 | `outfit_items` | `outfit_id`, `item_id`, `slot` ∈ {top, bottom, footwear, outerwear, accessory} | ✅ replaced the `outfits.item_ids` JSON list (Phase 3; old rows copied on startup) |
@@ -189,7 +189,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 ### Wardrobe (`/api/items`) — JWT
 | Method | Path | Contract |
 |---|---|---|
-| POST | `` | multipart `file` (+ optional `capture_type`, `capture_checks`) → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing`. `capture_type` becomes the category hint; any failed check sets `needs_review` |
+| POST | `` | multipart `file` (+ optional `capture_type`, `capture_checks`) → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing`. `capture_type` (one of the 10.1 keys: top, jacket, pants, shorts, skirt, shoes, socks, cap) fixes the category, names the item if no `name` is sent, and limits the subcategory to that type's family (10.1). `capture_checks` is a JSON object `{light, steady, background, in_frame, fills, type}` of true / false / null (null = not checked). Any `false`, or a guided upload with no checks (gallery fallback), sets `needs_review`. Bad type or checks → `400 VALIDATION_ERROR`. Without `capture_type` the upload is unchanged |
 | GET | `/jobs/<job_id>` | → `{status, progress, current_step, item?}` (poll every ~1.5s until `completed`/`failed`) |
 | GET | `` | `?category=&color=&needs_review=` → `{items, count}` |
 | GET / PATCH / DELETE | `/<id>` | detail / correct tags / delete (also purges the embedding and the storage objects) |
@@ -198,7 +198,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 ### Capture (`/api/capture`) — JWT
 | Method | Path | Contract |
 |---|---|---|
-| POST | `/check` | multipart `frame` (JPEG, ≤ 224 px on the long side, ≤ 60 KB) + `type` → `{type, match: bool, confidence, top_label}` in < 500 ms. Nothing is stored. Rate-limited to 2/s per user |
+| POST | `/check` | multipart `frame` (JPEG, ≤ 224 px on the long side, ≤ 60 KB) + `type` → `{type, match: bool, confidence, top_label}` in < 500 ms. Nothing is stored. Rate-limited to 2/s per user. `503 CHECK_UNAVAILABLE` at once (never a blocked request) when the stand-in is active or the models are still loading; the camera then shows check 6 as "not checked" |
 
 ### Outfits (`/api/outfits`) — JWT
 | Method | Path | Contract |
@@ -256,8 +256,8 @@ Data mapping is **a specification linking source fields to target fields, writte
 
 | Source (worker output) | Target field | Rule | Type |
 |---|---|---|---|
-| SAM2 mask + raw image | `processed_image_key` | Box prompt from the plain-background estimate; keep the mask with the best predicted IoU; clean it (close gaps, fill enclosed holes, drop specks); apply, crop, save a transparent PNG to `processed/<user>/<item>.png`. A mask under 5% or over 98% of the photo is unreliable: use the plain-background mask and set `needs_review` | structural |
-| Dominant RGB (k-means, k = 3, on masked pixels) | `color` / `secondary_color` | Biggest / second-biggest cluster → nearest named color in the fashion palette (lookup) | value |
+| SAM2 mask + raw image | `processed_image_key` | Box prompt from the plain-background estimate; keep the mask with the best predicted IoU; clean it (close gaps, fill enclosed holes, drop specks); apply, crop, save a transparent PNG to `processed/<user>/<item>.png`. A mask under 5% or over 98% of the photo, or one covering more than 60% of the photo's outer 2% edge band (it swallowed the background), is unreliable: use the plain-background mask and set `needs_review` | structural |
+| Dominant RGB (k-means, k = 3, on masked pixels) | `color` / `secondary_color` | Biggest / second-biggest cluster → nearest named color in the fashion palette by CIELAB distance (lookup). A near-neutral (Lab chroma < 10) may only be named black, gray, white or cream | value |
 | OpenFashionCLIP zero-shot label | `category`, `subcategory` | About 25 labels (`app/cv/classify.py`) → the category with the most probability mass, and the best label inside it. A category hint from the upload (or `capture_type`) fixes the category and limits the subcategory to it | value |
 | OpenFashionCLIP confidence (probability mass of the chosen category) | `needs_review` | `true` if confidence < 0.55 | value |
 | OpenFashionCLIP zero-shot vs the onboarding styles | `style_tags` | Top 2 of minimalist, casual, smart-casual, streetwear, classic, vintage | value |
@@ -310,6 +310,8 @@ Failure rule: any unhandled worker error sets the job to `failed` with a readabl
 
 **Flow:** `/wardrobe/upload` → pick a type → live camera with an outline for that type → each check that passes turns one part of the outline green → all green for 0.8 s → auto-capture → the normal upload (`POST /api/items`). The design reference is the Thrift Zine suite, screens 06–08 (pick type, live guide, processing receipt). The older "fittr UI Suite" spec board still documents the check thresholds.
 
+**Built in Phase 4b.** Checks 1–5: `frontend/src/lib/capture/checks.js` (all thresholds in one `THRESHOLDS` object), outlines: `lib/capture/outlines.js`, camera loop: `hooks/useGuidedCamera.js`, screens: `components/capture/`. Check 6: `backend/app/api/capture.py` + `app/cv/capture.py`. Design: `openspec/changes/guided-capture/`.
+
 ### 10.1 Capture types → categories
 
 | Capture type | `items.category` | `items.subcategory` | How to lay it (shown on the guide) | Zero-shot prompt for check 6 |
@@ -323,6 +325,8 @@ Failure rule: any unhandled worker error sets the job to `failed` with a readabl
 | Socks | footwear | socks | Pair side by side, heels out | "a photo of a pair of socks" |
 | Cap | accessories | cap | Front view, brim toward camera | "a photo of a baseball cap" |
 
+The `items.subcategory` column is the **default** (what the stand-in uses). The real model may refine the subcategory, but only within the capture type's family, so it never contradicts the user's choice: Top → t-shirt, shirt, polo shirt, tank top, sweater, hoodie, sweatshirt; Jacket → jacket, coat, denim jacket, blazer, raincoat; Pants → jeans, pants; Shoes → sneakers, boots, sandals, dress shoes; Shorts, Skirt, Socks and Cap stay as they are (`app/cv/capture.py`).
+
 The model is **not trained by us**. Check 6 uses pretrained OpenFashionCLIP **zero-shot**: we compare the frame against the text prompts above and take the best match. The capture rules (outline, lighting, background) are our own product rules, not something a model learned.
 
 ### 10.2 The six checks (in order; each one makes the next one reliable)
@@ -330,8 +334,8 @@ The model is **not trained by us**. Check 6 uses pretrained OpenFashionCLIP **ze
 | # | Check | Pass condition | Where it runs | Turns green |
 |---|---|---|---|---|
 | 1 | Good light | Mean luma 70–200 (0–255) and < 5% clipped pixels | Browser, every frame (downscaled 160×213 canvas, ~10 fps) | Viewfinder undims |
-| 2 | Steady | Mean absolute frame difference below the threshold for 500 ms (`DeviceMotionEvent` if available) | Browser | Corner brackets |
-| 3 | Plain background | Low edge density (Sobel) in the border ring outside the outline, **and** color distance between the ring median and the inner median > 40 | Browser | Outline part 1 |
+| 2 | Steady | Mean absolute luma difference < 6 between frames, held for 500 ms (frame difference only: `DeviceMotionEvent` needs a permission prompt on iOS and adds nothing) | Browser | Corner brackets |
+| 3 | Plain background | Low edge density (Sobel) in the border ring outside the outline, **and** color distance between the ring median and the inner median > 40. "Inner" = the outline's central core (each polygon at 50%), so a garment that is still too small gets "move closer", not "background" | Browser | Outline part 1 |
 | 4 | All in frame | The foreground mask (pixels far from the border median color, possible because check 3 passed) does not touch the frame edge | Browser | Outline part 2 |
 | 5 | Fills outline | Mask covers 60–90% of the outline area; IoU(mask, outline) ≥ 0.6 | Browser | Outline part 3 |
 | 6 | Right type | Selected type is the top-1 match with confidence ≥ 0.55 | Server: `POST /api/capture/check`, throttled to 1 request/s | Outline part 4 |
@@ -347,7 +351,7 @@ The model is **not trained by us**. Check 6 uses pretrained OpenFashionCLIP **ze
 
 ## 11. Non-functional rules
 
-- **Never block a request thread on CV or ML work.** Upload returns `202`; the preference update is async.
+- **Never block a request thread on CV or ML work.** Upload returns `202`; the preference update is async. **One deliberate exception:** `POST /api/capture/check` runs one bounded CLIP forward pass on the request thread, because section 6 requires a synchronous answer in < 500 ms (measured: GPU 20–80 ms, Docker CPU ~55 ms median). It never waits for a model load (`503` instead). The API process therefore keeps the models loaded too; gunicorn runs 1 process × 8 threads so there is one copy (~1.6 GB RAM in the `backend` container).
 - **Timeouts:** Google token exchange 10s; Open-Meteo 5s. On timeout, return `502` with a readable message (or the cached weather). Never hang.
 - **Caching:** cache weather per (lat, lon rounded to 2 decimals) for 10 minutes in Redis (in-memory in dev). This lowers latency and avoids hammering the provider.
 - **Idempotency:** feedback, favorite toggle with an explicit `is_favorite`, and the delete endpoints must be safe to retry.

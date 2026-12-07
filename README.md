@@ -43,9 +43,10 @@ Each box runs as its own container (`docker-compose.yml`). Without Docker, the b
 - Weather through the server-side Open-Meteo proxy: login required, cached 10 minutes per location, city search and a saved city in Settings, and no made-up weather when the location or the provider is unavailable
 - Outfit generation (weather filter, pgvector candidate search, color-theory + taste re-rank) and accept / reject / worn feedback that updates a taste vector in the background
 - **Garment recognition with pretrained models:** SAM2 cuts the garment out of the photo, OpenFashionCLIP names it (zero-shot, against text labels) and embeds it for the recommender; colors by k-means; weather range by lookup table. About 0.3 s per garment on a laptop GPU, 1.5 s on CPU. If the models aren't installed, a clearly labelled simple stand-in takes over and marks the garment for review (`GET /api/health` shows which is active)
+- **Guided capture camera** (`/wardrobe/upload`): pick the garment type, then a live camera with an outline and six checks (light, steady, plain background, all in frame, fills the outline, right type). It shoots by itself when all six are green; "Shoot anyway" and the gallery always work but mark the piece for review. The first five checks run in the browser; the type check is `POST /api/capture/check` (OpenFashionCLIP zero-shot, about 20-80 ms on GPU). Without the models it says "not checked" and the other five still work. The camera needs `localhost` or HTTPS
 
 **Not yet done (planned)**
-- **Guided capture camera** and the **"Thrift Zine" visual redesign** are designed, not built. (Phases 4b, 4c)
+- The **"Thrift Zine" visual redesign** of the rest of the app (Phase 4c). The capture screens already use it; the other pages still have the earlier look
 
 No model is trained by us. The recommender is rule-based by design, and the CV models are pretrained (OpenFashionCLIP: Cartella et al., ICIAP 2023, CC BY-NC 4.0; SAM2: Meta, Apache 2.0).
 
@@ -91,6 +92,9 @@ With Docker the image already has the packages; download the weights once with
 cd backend
 pytest -v            # real-model tests run too when the weights are present
 pytest -m models     # only the real-model tests
+
+cd frontend
+npm test             # guided-capture checks (node --test, no extra packages)
 ```
 
 Configuration comes from environment variables. Never commit a `.env` file.

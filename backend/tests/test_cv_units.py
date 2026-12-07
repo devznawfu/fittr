@@ -227,3 +227,47 @@ def test_clean_mask_keeps_the_outline():
     mask = _garment_mask()
     cleaned = clean_mask(mask)
     assert abs(int(cleaned.sum()) - int(mask.sum())) / mask.sum() < 0.03
+
+
+# --- color names: perceptual distance + a neutral gate ------------------------------
+
+@pytest.mark.parametrize("rgb, name", [
+    ((97, 93, 99), "gray"),      # the dark gray cap that used to come out "olive"
+    ((110, 105, 111), "gray"),
+    ((60, 60, 62), "black"),     # charcoal: closer to black than to mid gray
+    ((150, 150, 148), "gray"),
+    ((240, 240, 242), "white"),
+    ((248, 244, 234), "cream"),
+    ((95, 115, 80), "olive"),    # a real olive stays olive
+    ((20, 30, 65), "navy"),
+    ((180, 40, 40), "red"),
+    ((75, 100, 140), "denim"),
+    ((105, 65, 45), "brown"),
+    ((190, 175, 130), "khaki"),
+])
+def test_palette_names(rgb, name):
+    assert nearest_palette_name(rgb) == name
+
+
+def test_a_near_neutral_is_never_named_a_hue():
+    # Low saturation in any direction: only black / gray / white / cream allowed.
+    for rgb in [(97, 93, 99), (100, 104, 96), (104, 98, 94), (128, 132, 126), (200, 198, 204)]:
+        assert nearest_palette_name(rgb) in ("black", "gray", "white", "cream"), rgb
+
+
+# --- a cut-out that hugs the photo's edges is not trusted ---------------------------
+
+def test_mask_hugging_the_photo_edges_is_unreliable():
+    # Covers 85% of the photo and runs along its whole edge: the background was
+    # swallowed (busy wall or floor), not a garment cut out.
+    swallowed = np.ones((100, 100), dtype=bool)
+    swallowed[30:50, 30:60] = False
+    assert swallowed.mean() < 0.98
+    assert not mask_is_reliable(swallowed)
+
+
+def test_a_garment_cut_off_on_one_side_is_still_reliable():
+    # Runs off the bottom edge only (close shot of trousers): keep it.
+    mask = np.zeros((100, 100), dtype=bool)
+    mask[20:, 30:70] = True
+    assert mask_is_reliable(mask)

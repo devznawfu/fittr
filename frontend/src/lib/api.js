@@ -289,3 +289,15 @@ export const weatherApi = {
   geocode: (q) => apiRequest(`/api/weather/geocode?q=${encodeURIComponent(q)}`),
 };
 
+
+// Guided capture, check 6 (CLAUDE.md section 10.2): is this frame the type the
+// user picked? Pass an AbortSignal: the camera gives up after a short timeout
+// and shows the check as "not checked".
+export const captureApi = {
+  check: (frameBlob, type, { signal } = {}) => {
+    const formData = new FormData();
+    formData.append("frame", frameBlob, "frame.jpg");
+    formData.append("type", type);
+    return apiRequest("/api/capture/check", { method: "POST", body: formData, signal });
+  },
+};

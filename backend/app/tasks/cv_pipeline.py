@@ -14,6 +14,7 @@ from PIL import Image
 
 from app.cv import backend as cv_backend
 from app.cv import heuristic
+from app.cv.capture import CAPTURE_TYPES
 from app.cv.classify import Classification
 from app.cv.color import dominant_colors, nearest_palette_name
 from app.cv.segment import (clean_mask, coarse_foreground, cutout_png, load_rgb, mask_is_reliable, masked_pixels,
@@ -46,7 +47,8 @@ def _colors(rgb, mask) -> Tuple[str, str]:
     return nearest_palette_name(dominant), nearest_palette_name(secondary)
 
 
-def analyse_with_models(models, raw_bytes: bytes, hint: Optional[str], progress: Progress) -> Analysis:
+def analyse_with_models(models, raw_bytes: bytes, hint: Optional[str], progress: Progress,
+                        capture_type: Optional[str] = None) -> Analysis:
     rgb = load_rgb(raw_bytes)
     notes = []
 
@@ -64,7 +66,8 @@ def analyse_with_models(models, raw_bytes: bytes, hint: Optional[str], progress:
 
     progress(80, "Classifying and embedding (OpenFashionCLIP zero-shot)")
     embedding = models.embed(on_white(rgb, mask))
-    result = models.classify(embedding, hint)
+    family = CAPTURE_TYPES[capture_type].family if capture_type in CAPTURE_TYPES else None
+    result = models.classify(embedding, hint, subcategories=family)
 
     return Analysis(
         backend=cv_backend.MODELS, processed_png=processed, color=color, secondary_color=secondary,
@@ -74,7 +77,7 @@ def analyse_with_models(models, raw_bytes: bytes, hint: Optional[str], progress:
 
 
 def analyse_with_heuristic(raw_bytes: bytes, hint: Optional[str], progress: Progress,
-                           reason: Optional[str] = None) -> Analysis:
+                           reason: Optional[str] = None, capture_type: Optional[str] = None) -> Analysis:
     rgb = load_rgb(raw_bytes)
     progress(40, "Removing background (heuristic stand-in, not SAM2)")
     mask = coarse_foreground(rgb)
@@ -90,6 +93,8 @@ def analyse_with_heuristic(raw_bytes: bytes, hint: Optional[str], progress: Prog
     with Image.open(io.BytesIO(processed)) as img:
         w, h = img.size
     result = heuristic.classify_by_shape(w, h, color, hint)
+    if capture_type in CAPTURE_TYPES:  # the section 10.1 default (Socks -> socks)
+        result.subcategory = CAPTURE_TYPES[capture_type].subcategory
     embedding = heuristic.pseudo_embedding(processed, result.category, dominant_rgb)
 
     return Analysis(
@@ -99,20 +104,23 @@ def analyse_with_heuristic(raw_bytes: bytes, hint: Optional[str], progress: Prog
     )
 
 
-def analyse(raw_bytes: bytes, hint: Optional[str], config, progress: Progress) -> Analysis:
+def analyse(raw_bytes: bytes, hint: Optional[str], config, progress: Progress,
+            capture_type: Optional[str] = None) -> Analysis:
     """Pick the backend and run it. auto: a model error re-runs this job on the
     stand-in. models: errors propagate (the job fails, the raw image is kept)."""
     mode = cv_backend.configured_mode(config)
     models = cv_backend.get_models(config)  # raises CVUnavailable in `models` mode
     if models is None:
-        return analyse_with_heuristic(raw_bytes, hint, progress, reason=cv_backend.status(config).get("reason"))
+        return analyse_with_heuristic(raw_bytes, hint, progress, reason=cv_backend.status(config).get("reason"),
+                                      capture_type=capture_type)
     try:
-        return analyse_with_models(models, raw_bytes, hint, progress)
+        return analyse_with_models(models, raw_bytes, hint, progress, capture_type)
     except Exception as exc:
         if mode == "models":
             raise
         logger.error(f"CV models failed on this image ({exc}); using the heuristic stand-in.", exc_info=True)
-        return analyse_with_heuristic(raw_bytes, hint, progress, reason=f"model error: {exc}")
+        return analyse_with_heuristic(raw_bytes, hint, progress, reason=f"model error: {exc}",
+                                      capture_type=capture_type)
 
 
 def execute_cv_pipeline(job_id: str, item_id: str, app=None):
@@ -142,7 +150,7 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
                 raise ValueError(f"Raw image {item.raw_image_key} could not be retrieved from storage.")
 
             hint = item.category if item.category in VALID_CATEGORIES else None
-            result = analyse(raw_bytes, hint, current_app.config, progress)
+            result = analyse(raw_bytes, hint, current_app.config, progress, item.capture_type)
             tags = result.classification
 
             processed_key = f"processed/{item.user_id}/{item.id}.png"

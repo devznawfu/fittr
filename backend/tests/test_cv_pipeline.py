@@ -37,7 +37,7 @@ class FakeModels:
         vec[7] = 1.0
         return vec
 
-    def classify(self, embedding, hint=None):
+    def classify(self, embedding, hint=None, subcategories=None):
         if hint and hint != self.result.category:
             return Classification(hint, "pants", 0.2, ["casual"])
         return self.result
