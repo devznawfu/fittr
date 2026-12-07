@@ -78,17 +78,45 @@ export function pieceLabel(item) {
   return (sub || SLOT_LABEL[slotOf(item)] || "Piece").toUpperCase();
 }
 
-// Flat-lay board (Phase 6): one scale for the whole look. Height of each row
-// at scale 1, and how far it tucks under the row above (top hem over the
-// waistband, trouser hem over the shoes).
-const FLAT_HEIGHT = { accessory: 58, torso: 172, bottom: 232, footwear: 78 };
-const FLAT_TUCK = { accessory: 0, torso: 10, bottom: 26, footwear: 22 };
+// Flat-lay board (Phase 6). Every piece is drawn from an approximate
+// real-world flat-lay size (cm, height x width) at one scale, so shorts are
+// about half as long as jeans and a cap is smaller than a tee, whatever the
+// photo's framing. Shoes and caps are drawn 1.6x so they still read on a
+// phone. Unknown types fall back to their slot's size.
+export const PX_PER_CM = 2.2;
+const SMALL_BOOST = 1.6;
+const SIZE_CM = {
+  // tops (sleeves spread)
+  "t-shirt": [72, 70], top: [72, 70], shirt: [76, 72], "polo shirt": [72, 70], "tank top": [68, 44],
+  sweater: [68, 80], hoodie: [70, 80], sweatshirt: [68, 80],
+  // layers
+  jacket: [74, 82], "denim jacket": [70, 80], blazer: [76, 78], raincoat: [96, 80], coat: [100, 82],
+  // bottoms
+  jeans: [104, 46], pants: [104, 46], trousers: [104, 46], shorts: [52, 52], skirt: [60, 50],
+  // shoes and extras (real size, boosted below)
+  sneakers: [13, 30], shoes: [13, 30], "dress shoes": [12, 30], boots: [20, 30], sandals: [8, 28],
+  socks: [24, 20], cap: [14, 24],
+};
+const SLOT_SIZE_CM = {
+  accessory: [14, 24], outerwear: [74, 82], top: [72, 70], bottom: [104, 46], footwear: [13, 30],
+};
+
+/** Drawn size of one piece in px: { h, w }. */
+export function pieceSize(item, scale = 1) {
+  const slot = slotOf(item);
+  const sub = (item?.subcategory || "").trim().toLowerCase();
+  const [h, w] = SIZE_CM[sub] || SLOT_SIZE_CM[slot] || SLOT_SIZE_CM.top;
+  const boost = slot === "footwear" || slot === "accessory" ? SMALL_BOOST : 1;
+  const k = PX_PER_CM * boost * scale;
+  return { h: Math.round(h * k), w: Math.round(w * k) };
+}
 
 /**
  * Rows of the flat-lay, head to toe. A jacket shares the torso row with the
  * top (jacket "under", top "over"); alone it takes the row ("solo"). Each row
- * has a height, how far it tucks under the row above, and a z-index that
- * falls from head to toe so the upper piece lies on top.
+ * has a height, how far it tucks under the row above (top hem over the
+ * waistband; a long trouser hem over the shoes), and a z-index that falls
+ * from head to toe so the upper piece lies on top. Each piece has its box.
  */
 export function flatLay(items, scale = 1) {
   const bySlot = {};
@@ -105,12 +133,21 @@ export function flatLay(items, scale = 1) {
   else if (layer || top) push("torso", [{ item: layer || top, role: "solo" }]);
   push("bottom", (bySlot.bottom || []).slice(0, 1).map((item) => ({ item, role: "solo" })));
   push("footwear", (bySlot.footwear || []).slice(0, 1).map((item) => ({ item, role: "solo" })));
-  return rows.map((row, i) => ({
-    ...row,
-    height: Math.round(FLAT_HEIGHT[row.kind] * scale),
-    tuck: i === 0 ? 0 : Math.round(FLAT_TUCK[row.kind] * scale),
-    z: rows.length - i,
-  }));
+
+  const k = PX_PER_CM * scale;
+  return rows.map((row, i) => {
+    const pieces = row.pieces.map((p) => ({ ...p, box: pieceSize(p.item, scale) }));
+    const height = Math.max(...pieces.map((p) => p.box.h));
+    let tuckCm = 0;
+    if (i > 0 && row.kind === "torso") tuckCm = 3; // cap brim over the collar
+    if (i > 0 && row.kind === "bottom") tuckCm = 10; // top hem over the waistband
+    if (i > 0 && row.kind === "footwear") {
+      const above = rows[i - 1];
+      const long = above.kind === "bottom" && pieceSize(above.pieces[0].item).h >= 80 * PX_PER_CM;
+      tuckCm = long ? 7 : 0; // a trouser hem covers the shoes; shorts don't reach
+    }
+    return { ...row, pieces, height, tuck: Math.round(tuckCm * k), z: rows.length - i };
+  });
 }
 
 /** Handwritten note under the label, e.g. "navy, worn 9×". */

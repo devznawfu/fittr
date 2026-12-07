@@ -11,7 +11,7 @@ const ROLE_STYLE = {
   over: { transform: "translateX(6%)", zIndex: 1 },
   solo: {},
 };
-const ROLE_WIDTH = { under: "max-w-[54%]", over: "max-w-[46%]", solo: "max-w-[58%]" };
+
 
 function Caption({ item, number, side, link }) {
   const worn = item.wear_count || 0;
@@ -40,7 +40,8 @@ function Caption({ item, number, side, link }) {
 
 /**
  * The outfit as a look (CLAUDE.md section 3 item 5, Phase 6 flat-lay): pieces
- * head to toe by outfit_items.slot, all at one scale, each tucked under the
+ * head to toe by outfit_items.slot, each drawn in its real-world proportions
+ * at one scale (lib/zine.js pieceSize), each tucked under the
  * one above (top hem over the waistband, trouser hem over the shoes), a jacket
  * behind the top. Captions sit beside each piece and link to it. Each piece
  * carries --i (its order) so the paste-up animation can stagger them.
@@ -62,7 +63,7 @@ export default function OutfitStack({ items, scale = 1, overlay = null, linkPiec
             className="relative flex justify-center items-center"
             style={{ height: row.height, marginTop: -row.tuck, zIndex: row.z }}
           >
-            {row.pieces.map(({ item, role }, p) => {
+            {row.pieces.map(({ item, role, box }, p) => {
               number += 1;
               const side = row.pieces.length === 2 ? (p === 0 ? "left" : "right") : r % 2 === 0 ? "right" : "left";
               return (
@@ -72,7 +73,7 @@ export default function OutfitStack({ items, scale = 1, overlay = null, linkPiec
                     style={{ ...ROLE_STYLE[role], "--i": number - 1 }}
                     aria-hidden="true"
                   >
-                    <Cutout item={item} label="" maxHeight={row.height} className={`${ROLE_WIDTH[role]} h-full`} />
+                    <Cutout item={item} label="" maxHeight={box.h} maxWidth={box.w} />
                   </span>
                   <Caption item={item} number={number} side={side} link={linkPieces} />
                 </React.Fragment>

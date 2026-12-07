@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { flatLay, displayName, groupByDay, issueLabel } from "../src/lib/zine.js";
+import { flatLay, displayName, groupByDay, issueLabel, pieceSize } from "../src/lib/zine.js";
 import { motionLevel, soundOn } from "../src/lib/motion.js";
 import { DEFAULT_PREFS } from "../src/lib/prefs.js";
 
@@ -37,7 +37,7 @@ test("a jacket with no top takes the torso row alone", () => {
 test("one scale for the whole look", () => {
   const small = flatLay(fit, 0.5);
   const big = flatLay(fit, 1);
-  small.forEach((r, i) => assert.equal(r.height, Math.round(big[i].height * 0.5)));
+  small.forEach((r, i) => assert.ok(Math.abs(r.height - big[i].height * 0.5) <= 1));
   assert.deepEqual(flatLay([]), []);
 });
 
@@ -79,4 +79,23 @@ test("back issues group by day with editions, oldest of the day first in letters
   assert.equal(issueLabel(new Date(2026, 11, 7), 0), "No. 341");
   assert.equal(issueLabel(new Date(2026, 11, 7), 2), "No. 341C");
   assert.deepEqual(groupByDay(undefined), []);
+});
+
+test("pieces keep real-world proportions, whatever the photo", () => {
+  const jeans = pieceSize({ slot: "bottom", subcategory: "jeans" });
+  const shorts = pieceSize({ slot: "bottom", subcategory: "shorts" });
+  const tee = pieceSize({ slot: "top", subcategory: "t-shirt" });
+  const cap = pieceSize({ slot: "accessory", subcategory: "cap" });
+  assert.ok(shorts.h < jeans.h * 0.6, "shorts are about half as long as jeans");
+  assert.ok(shorts.w <= tee.w, "shorts are no wider than a tee");
+  assert.ok(cap.h < tee.h / 2 && cap.w < tee.w, "a cap is smaller than a tee");
+  // Unknown subcategory: the slot's size.
+  assert.deepEqual(pieceSize({ slot: "bottom", subcategory: "culottes" }), jeans);
+});
+
+test("shoes tuck under a trouser hem, not under shorts", () => {
+  const withJeans = flatLay([{ slot: "bottom", subcategory: "jeans" }, { slot: "footwear" }]);
+  const withShorts = flatLay([{ slot: "bottom", subcategory: "shorts" }, { slot: "footwear" }]);
+  assert.ok(withJeans[1].tuck > 0);
+  assert.equal(withShorts[1].tuck, 0);
 });
