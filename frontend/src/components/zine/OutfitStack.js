@@ -13,7 +13,6 @@ const ROLE_STYLE = {
 };
 const ROLE_WIDTH = { under: "max-w-[54%]", over: "max-w-[46%]", solo: "max-w-[58%]" };
 
-
 function Caption({ item, number, side, link }) {
   const worn = item.wear_count || 0;
   const body = (
@@ -41,10 +40,10 @@ function Caption({ item, number, side, link }) {
 
 /**
  * The outfit as a look (CLAUDE.md section 3 item 5, Phase 6 flat-lay): pieces
- * head to toe by outfit_items.slot, in fixed slot sizes (shorter for shorts
- * and skirts, lib/zine.js flatLay), each tucked under the
+ * head to toe by outfit_items.slot, all at one scale, each tucked under the
  * one above (top hem over the waistband, trouser hem over the shoes), a jacket
- * behind the top. Captions sit beside each piece and link to it.
+ * behind the top. Captions sit beside each piece and link to it. Each piece
+ * carries --i (its order) so the paste-up animation can stagger them.
  */
 export default function OutfitStack({ items, scale = 1, overlay = null, linkPieces = true, className = "mt-4" }) {
   const rows = flatLay(items, scale);
@@ -70,7 +69,7 @@ export default function OutfitStack({ items, scale = 1, overlay = null, linkPiec
                 <React.Fragment key={item.id || `${row.kind}-${p}`}>
                   <span
                     className="zine-piece absolute inset-0 flex justify-center items-center pointer-events-none"
-                    style={ROLE_STYLE[role]}
+                    style={{ ...ROLE_STYLE[role], "--i": number - 1 }}
                     aria-hidden="true"
                   >
                     <Cutout item={item} label="" maxHeight={row.height} className={`${ROLE_WIDTH[role]} h-full`} />

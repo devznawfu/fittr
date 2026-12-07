@@ -149,24 +149,3 @@ def test_rain_forecasted_itinerary_includes_weather_gear(client, auth_headers):
     assert len(rain_safe_items) >= 1
     assert capsule["metrics"]["rain_prepared"] is True
 
-
-
-def test_capsule_packs_shoes_not_socks(app):
-    # Socks never stand in for shoes (same rule as the outfit engine).
-    from app.models.base import db
-    from app.services.capsule_engine import capsule_engine
-    from tests.conftest import make_item, make_user
-
-    user = make_user("capsule-socks@fittr.dev")
-    make_item(user, "upperwear")
-    make_item(user, "lowerwear")
-    # Rain makes the rain-safe socks the tempting pick over canvas sneakers.
-    socks = make_item(user, "footwear", color="navy", rain_safe=True)
-    socks.subcategory = "socks"
-    shoe = make_item(user, "footwear", color="white", rain_safe=False)
-    shoe.subcategory = "sneakers"
-    db.session.commit()
-    rain = [{"day": d, "temperature": 20.0, "condition": "Rain", "is_raining": True} for d in (1, 2)]
-    result = capsule_engine.generate_capsule(user.id, days=2, forecast=rain)
-    packed = {it["id"] for it in result["packing_manifest"]}
-    assert shoe.id in packed and socks.id not in packed

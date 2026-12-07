@@ -6,8 +6,11 @@ import { useEffect, useState } from "react";
 //   calm:       less paper grain and no tilt (CLAUDE.md section 3, item 5)
 //   buzz:       vibrate when the guided camera takes the photo
 //   sound:      quiet UI sounds (Phase 6); calm mode mutes them too
+//   issueFx:    how Shuffle turns to the next issue on Today: "turn" (page
+//               turn), "print" (print run) or "paste" (paste-up). Temporary,
+//               until the team picks one.
 const KEY = "fittr_prefs";
-export const DEFAULT_PREFS = { fahrenheit: false, calm: false, buzz: true, sound: true };
+export const DEFAULT_PREFS = { fahrenheit: false, calm: false, buzz: true, sound: true, issueFx: "turn" };
 
 const listeners = new Set();
 

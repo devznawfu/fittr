@@ -3,7 +3,7 @@ from typing import List, Dict, Any, Optional, Tuple
 from app.models.item import Item
 from app.models.capsule import Capsule
 from app.models.base import db
-from app.services.ai_engine import ai_engine, cosine_similarity, shoes_over_socks
+from app.services.ai_engine import ai_engine, cosine_similarity
 
 class CapsuleEngine:
     """
@@ -66,8 +66,7 @@ class CapsuleEngine:
 
         tops = [it for it in all_items if it.category == "upperwear"]
         bottoms = [it for it in all_items if it.category == "lowerwear"]
-        # Socks never stand in for shoes (same rule as the outfit engine).
-        shoes = shoes_over_socks([it for it in all_items if it.category == "footwear"])
+        shoes = [it for it in all_items if it.category == "footwear"]
         outers = [it for it in all_items if it.category == "outerwear"]
         accessories = [it for it in all_items if it.category == "accessories"]
 

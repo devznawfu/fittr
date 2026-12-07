@@ -79,7 +79,7 @@ test("temperatures convert only for display", () => {
 
 test("unnamed pieces are called by what they are", async () => {
   const { displayName } = await import("../src/lib/zine.js");
-  assert.equal(displayName({ name: "New Garment", color: "navy", subcategory: "cap" }), "Navy cap");
-  assert.equal(displayName({ name: "", color: "red", category: "footwear" }), "Red shoes");
+  assert.equal(displayName({ name: "New Garment", color: "navy", subcategory: "cap" }), "navy cap");
+  assert.equal(displayName({ name: "", color: "red", category: "footwear" }), "red shoes");
   assert.equal(displayName({ name: "Lucky socks", color: "red" }), "Lucky socks");
 });

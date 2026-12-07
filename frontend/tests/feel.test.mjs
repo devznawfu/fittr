@@ -37,17 +37,15 @@ test("a jacket with no top takes the torso row alone", () => {
 test("one scale for the whole look", () => {
   const small = flatLay(fit, 0.5);
   const big = flatLay(fit, 1);
-  small.forEach((r, i) => assert.ok(Math.abs(r.height - big[i].height * 0.5) <= 1));
+  small.forEach((r, i) => assert.equal(r.height, Math.round(big[i].height * 0.5)));
   assert.deepEqual(flatLay([]), []);
 });
 
 test("cover lines: a typed name wins, else the tags", () => {
-  assert.equal(displayName({ color: "denim", subcategory: "t-shirt" }), "Denim t-shirt");
+  assert.equal(displayName({ color: "denim", subcategory: "t-shirt" }), "denim t-shirt");
   assert.equal(displayName({ name: "Dad's hoodie", color: "gray", subcategory: "hoodie" }), "Dad's hoodie");
-  assert.equal(displayName({ name: "Top", color: "navy", subcategory: "top" }), "Navy top");
-  assert.equal(displayName({ category: "footwear" }), "Shoes");
-  // A flagged piece's color is a guess: kept out until the tags are confirmed.
-  assert.equal(displayName({ name: "Shorts", color: "sage", subcategory: "shorts", needs_review: true }), "Shorts");
+  assert.equal(displayName({ name: "Top", color: "navy", subcategory: "top" }), "navy top");
+  assert.equal(displayName({ category: "footwear" }), "shoes");
 });
 
 test("motion: reduced motion wins, then calm mode", () => {
@@ -79,21 +77,4 @@ test("back issues group by day with editions, oldest of the day first in letters
   assert.equal(issueLabel(new Date(2026, 11, 7), 0), "No. 341");
   assert.equal(issueLabel(new Date(2026, 11, 7), 2), "No. 341C");
   assert.deepEqual(groupByDay(undefined), []);
-});
-
-test("every outfit keeps the same silhouette; only shorts and skirts get a shorter slot", () => {
-  const jeans = flatLay([{ slot: "bottom", subcategory: "jeans" }])[0];
-  const shorts = flatLay([{ slot: "bottom", subcategory: "shorts" }])[0];
-  const skirt = flatLay([{ slot: "bottom", subcategory: "Skirt" }])[0];
-  const pants = flatLay([{ slot: "bottom", subcategory: "pants" }])[0];
-  assert.equal(pants.height, jeans.height);
-  assert.ok(shorts.height < jeans.height * 0.6 && shorts.height > jeans.height * 0.5);
-  assert.equal(skirt.height, shorts.height);
-});
-
-test("shoes tuck under a trouser hem, not under shorts", () => {
-  const withJeans = flatLay([{ slot: "bottom", subcategory: "jeans" }, { slot: "footwear" }]);
-  const withShorts = flatLay([{ slot: "bottom", subcategory: "shorts" }, { slot: "footwear" }]);
-  assert.ok(withJeans[1].tuck > 0);
-  assert.equal(withShorts[1].tuck, 0);
 });

@@ -42,8 +42,8 @@ per piece, the score seal. Shuffle asks the engine for the next outfit
   sweeping across it.
 - **C paste-up:** a blank cover, the pieces drop in one at a time with tape,
   the seal stamps last.
-The variant was a display preference shown on YOU until the team picked
-one: the page turn (2026-12-07). B and C and the picker were deleted.
+The variant is a display preference (`lib/prefs.js`, `issueFx`), shown on
+YOU under "Try the cover" until one is picked.
 
 ## Motion and sound
 - `lib/motion.js`: `motionLevel(prefs, reducedMotion)` -> "full" | "calm" |

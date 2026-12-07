@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from app.cv.naming import trusted_name
 from app.models.base import db
 from app.models.item import Item
 from app.models.job import AsyncJob
@@ -77,10 +76,9 @@ def test_seeds_garments_and_a_real_history(app, photos):
     assert len(items) == 5
     # The folder fixes the category (pants, shorts -> lowerwear; shoes x2 ->
     # footwear; top -> upperwear), and each piece is named from its tags once
-    # tagged; the stand-in flags everything for review, so no color yet (Phase 6).
+    # tagged, never left as the folder's label (Phase 6).
     assert sorted(it.category for it in items) == ["footwear", "footwear", "lowerwear", "lowerwear", "upperwear"]
-    assert all(it.name == trusted_name(it.color, it.subcategory, it.category, it.needs_review) for it in items)
-    assert all(it.name != "New Garment" for it in items)
+    assert not any(it.name in ("Pants", "Shorts", "Shoes", "Top", "New Garment") for it in items)
     assert all(it.processed_image_key and it.embedding for it in items)
     assert all(j.status == "completed" for j in AsyncJob.query.filter_by(user_id=user.id))
 

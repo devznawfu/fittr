@@ -78,19 +78,11 @@ export function pieceLabel(item) {
   return (sub || SLOT_LABEL[slotOf(item)] || "Piece").toUpperCase();
 }
 
-// Flat-lay board (Phase 6): fixed slot sizes, so every outfit keeps the same
-// full head-to-toe silhouette whatever the photos. Cut-outs are cropped tight
-// to the garment, so these sizes alone decide how big a piece looks. Height
-// of each row at scale 1, and how far it tucks under the row above (top hem
-// over the waistband, trouser hem over the shoes).
+// Flat-lay board (Phase 6): one scale for the whole look. Height of each row
+// at scale 1, and how far it tucks under the row above (top hem over the
+// waistband, trouser hem over the shoes).
 const FLAT_HEIGHT = { accessory: 58, torso: 172, bottom: 232, footwear: 78 };
 const FLAT_TUCK = { accessory: 0, torso: 10, bottom: 26, footwear: 22 };
-// The one exception: short bottoms get a shorter slot, or shorts would be
-// stretched to jeans length.
-const SHORT_BOTTOMS = new Set(["shorts", "skirt"]);
-const SHORT_BOTTOM_SHARE = 0.55;
-
-const isShortBottom = (item) => SHORT_BOTTOMS.has((item?.subcategory || "").trim().toLowerCase());
 
 /**
  * Rows of the flat-lay, head to toe. A jacket shares the torso row with the
@@ -113,15 +105,12 @@ export function flatLay(items, scale = 1) {
   else if (layer || top) push("torso", [{ item: layer || top, role: "solo" }]);
   push("bottom", (bySlot.bottom || []).slice(0, 1).map((item) => ({ item, role: "solo" })));
   push("footwear", (bySlot.footwear || []).slice(0, 1).map((item) => ({ item, role: "solo" })));
-
-  return rows.map((row, i) => {
-    const short = row.kind === "bottom" && isShortBottom(row.pieces[0].item);
-    const height = FLAT_HEIGHT[row.kind] * (short ? SHORT_BOTTOM_SHARE : 1);
-    // Shoes tuck under a trouser hem, not under shorts or a skirt.
-    const afterShort = row.kind === "footwear" && i > 0 && rows[i - 1].kind === "bottom" && isShortBottom(rows[i - 1].pieces[0].item);
-    const tuck = i === 0 || afterShort ? 0 : FLAT_TUCK[row.kind];
-    return { ...row, height: Math.round(height * scale), tuck: Math.round(tuck * scale), z: rows.length - i };
-  });
+  return rows.map((row, i) => ({
+    ...row,
+    height: Math.round(FLAT_HEIGHT[row.kind] * scale),
+    tuck: i === 0 ? 0 : Math.round(FLAT_TUCK[row.kind] * scale),
+    z: rows.length - i,
+  }));
 }
 
 /** Handwritten note under the label, e.g. "navy, worn 9×". */
@@ -253,7 +242,7 @@ export function receiptNotes(metrics) {
 /** One-line list of an outfit's pieces, e.g. "white t-shirt, navy jeans". */
 export function outfitNames(items) {
   return headToToe(items)
-    .map((it) => [trustedColor(it), (it.subcategory || it.name || "").toLowerCase()].filter(Boolean).join(" "))
+    .map((it) => [it.color, (it.subcategory || it.name || "").toLowerCase()].filter(Boolean).join(" "))
     .join(", ");
 }
 
@@ -265,17 +254,11 @@ const DEFAULT_NAMES = new Set([
   "top", "jacket", "pants", "shorts", "skirt", "shoes", "socks", "cap",
 ]);
 
-// A flagged piece's color is a guess, so it stays out of names until the
-// tags are confirmed (same rule as the API, app/cv/naming.py).
-const trustedColor = (item) => (item?.needs_review ? null : item?.color);
-
-/** "Navy cap" for an unnamed piece (same form as the API's automatic
- * names), else the name the user gave it. */
+/** "navy cap" for an unnamed piece, else the name the user gave it. */
 export function displayName(item) {
   const name = (item?.name || "").trim();
   if (!DEFAULT_NAMES.has(name.toLowerCase())) return name;
-  const text = [trustedColor(item), (item?.subcategory || CATEGORY_LABEL[item?.category] || "piece").toLowerCase()]
+  return [item?.color, item?.subcategory || (CATEGORY_LABEL[item?.category] || "piece").toLowerCase()]
     .filter(Boolean)
     .join(" ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }

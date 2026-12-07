@@ -4,7 +4,7 @@ import { soundOn } from "./motion.js";
 // Quiet UI sounds, made in code with Web Audio (no audio files). The context
 // is created on the first sound after the user's first tap, so browsers allow
 // it. Never throws: no Web Audio means no sound, nothing else changes.
-//   flick  paper page turning (Next issue)
+//   flick  paper page turning (Shuffle)
 //   thud   rubber stamp landing (score seal, Wear it)
 //   print  receipt printer chatter (score receipt)
 
