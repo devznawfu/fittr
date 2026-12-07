@@ -46,3 +46,156 @@ html, body {
   box-shadow: none !important;
 }
 
+
+/* ------------------------------------------------------------------------
+   Thrift Zine (CLAUDE.md section 3, item 5). Everything is scoped to .zine,
+   so the earthy pages are untouched until the Phase 4c restyle. Textures are
+   CSS / inline SVG only (no image files). Tilt is 3 degrees at most.
+   ------------------------------------------------------------------------ */
+.zine {
+  --zine-tilt: 1;
+  --zine-grain-opacity: 0.18;
+  background-color: #EEE6D3;
+  color: #1C1A17;
+  font-family: var(--font-space-mono), ui-monospace, monospace;
+  position: relative;
+  isolation: isolate;
+}
+
+/* Calm mode (Phase 4c adds the Settings toggle; reduced motion gets it now). */
+.zine.zine-calm,
+.zine-calm .zine { --zine-tilt: 0; --zine-grain-opacity: 0.06; }
+@media (prefers-reduced-motion: reduce) {
+  .zine { --zine-tilt: 0; --zine-grain-opacity: 0.08; }
+  .zine * { transition: none !important; animation: none !important; }
+}
+
+/* Paper grain: SVG feTurbulence overlay that never blocks a tap. */
+.zine-grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  opacity: var(--zine-grain-opacity);
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.11  0 0 0 0 0.1  0 0 0 0 0.09  0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* The global rule removes every shadow; Thrift Zine's hard offset shadow is
+   the one allowed exception (no blur, ever). */
+.zine .zine-shadow { box-shadow: 4px 4px 0 0 #1C1A17 !important; }
+.zine .zine-shadow-sm { box-shadow: 2px 2px 0 0 #1C1A17 !important; }
+
+.zine-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.6rem 1.1rem;
+  border: 2px solid #1C1A17;
+  font-family: var(--font-space-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+.zine .zine-btn { box-shadow: 4px 4px 0 0 #1C1A17 !important; }
+.zine .zine-btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 0 #1C1A17 !important; }
+.zine .zine-btn:disabled { cursor: not-allowed; opacity: 0.55; }
+.zine-btn:focus-visible,
+.zine a:focus-visible,
+.zine button:focus-visible { outline: 3px solid #2747C9; outline-offset: 2px; }
+.zine-btn-primary { background: #C23A24; color: #FFFFFF; }
+.zine-btn-paper { background: #FFFDF7; color: #1C1A17; }
+.zine-btn-ink { background: #1C1A17; color: #F7F2E6; }
+
+.zine-display {
+  font-family: var(--font-anton), Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 0.95;
+}
+.zine-note { font-family: var(--font-instrument-serif), Georgia, serif; font-style: italic; }
+
+.zine-card { background: #FFFDF7; border: 2px solid #1C1A17; }
+.zine-dashed { border-top: 2px dashed #1C1A17; }
+
+/* Halftone dots. */
+.zine-halftone {
+  background-image: radial-gradient(#1C1A17 1px, transparent 1.4px);
+  background-size: 7px 7px;
+}
+
+/* Checkerboard strip. */
+.zine-checker {
+  height: 14px;
+  background-color: #FFFDF7;
+  background-image:
+    linear-gradient(45deg, #1C1A17 25%, transparent 25%, transparent 75%, #1C1A17 75%),
+    linear-gradient(45deg, #1C1A17 25%, transparent 25%, transparent 75%, #1C1A17 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 7px 7px;
+  border-top: 2px solid #1C1A17;
+  border-bottom: 2px solid #1C1A17;
+}
+
+/* Masking tape. */
+.zine-tape {
+  position: absolute;
+  width: 64px;
+  height: 20px;
+  background: rgba(232, 181, 58, 0.75);
+  border-left: 2px dotted rgba(28, 26, 23, 0.25);
+  border-right: 2px dotted rgba(28, 26, 23, 0.25);
+  transform: rotate(calc(-3deg * var(--zine-tilt)));
+  z-index: 2;
+}
+
+/* Stickers and stamps: 3 degrees at most. */
+.zine-tilt-l { transform: rotate(calc(-2deg * var(--zine-tilt))); }
+.zine-tilt-r { transform: rotate(calc(1.5deg * var(--zine-tilt))); }
+.zine-stamp {
+  display: inline-block;
+  border: 3px double #D9432B;
+  color: #A8321E;
+  padding: 0.15rem 0.55rem;
+  font-family: var(--font-anton), Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  transform: rotate(calc(-3deg * var(--zine-tilt)));
+}
+
+/* Film sprockets (camera). */
+.zine-sprockets {
+  height: 18px;
+  background-color: #1C1A17;
+  background-image: repeating-linear-gradient(90deg, transparent 0 8px, #F7F2E6 8px 18px, transparent 18px 26px);
+  background-size: 26px 8px;
+  background-repeat: repeat-x;
+  background-position: 0 center;
+}
+
+/* Receipt paper with a torn zigzag bottom edge. */
+.zine-receipt {
+  background: #FFFDF7;
+  border-left: 2px solid #1C1A17;
+  border-right: 2px solid #1C1A17;
+  border-top: 2px solid #1C1A17;
+  position: relative;
+  padding-bottom: 1.5rem;
+}
+.zine-receipt::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: -10px;
+  height: 12px;
+  background:
+    linear-gradient(135deg, #FFFDF7 6px, transparent 0) 0 0 / 12px 12px repeat-x,
+    linear-gradient(225deg, #FFFDF7 6px, transparent 0) 0 0 / 12px 12px repeat-x;
+}
