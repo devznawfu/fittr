@@ -185,6 +185,18 @@ def weather_fit(item: Item, temp_c: float, is_raining: bool) -> float:
     return max(0.0, min(1.0, fit))
 
 
+def is_socks(item: Item) -> bool:
+    return (item.subcategory or "").strip().lower() == "socks" or item.capture_type == "socks"
+
+
+def shoes_over_socks(footwear: List[Item]) -> List[Item]:
+    """Socks are filed under footwear (CLAUDE.md 10.1) but never replace shoes:
+    with any shoes owned, only shoes are candidates for the footwear slot.
+    Socks are picked only when the user owns no shoes at all."""
+    shoes = [it for it in footwear if not is_socks(it)]
+    return shoes or footwear
+
+
 def filter_by_weather(by_slot: Dict[str, List[Item]], temp_c: float,
                       is_raining: bool) -> Tuple[Dict[str, List[Item]], List[str], str]:
     """Step 1. Returns (items per slot that suit today, relaxed slots, outerwear mode)."""
@@ -380,6 +392,9 @@ class OutfitRecommendationEngine:
             by_slot[slot_for_category(item.category)].append(item)
         if not by_slot["top"] or not by_slot["bottom"]:
             return None
+        # Before the weather filter, so a relaxed footwear slot falls back to
+        # shoes, never to socks.
+        by_slot["footwear"] = shoes_over_socks(by_slot["footwear"])
 
         temp_c = float(weather["temperature"])
         is_raining = bool(weather.get("is_raining", False))
