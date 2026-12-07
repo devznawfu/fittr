@@ -13,7 +13,10 @@ const ROLE_STYLE = {
 };
 const ROLE_WIDTH = { under: "max-w-[54%]", over: "max-w-[46%]", solo: "max-w-[58%]" };
 
-function Caption({ item, number, side, link }) {
+// centerY: where the caption's middle sits in the row (px); by default the
+// row's middle. A piece drawn shorter than its row (shorts) passes its own
+// middle so the label sits beside the piece, not beside the gap under it.
+function Caption({ item, number, side, link, centerY }) {
   const worn = item.wear_count || 0;
   const body = (
     <>
@@ -26,7 +29,11 @@ function Caption({ item, number, side, link }) {
   );
   const cls = `flex flex-col justify-center min-h-[44px] max-w-[96px] ${side === "left" ? "items-start text-left" : "items-end text-right"}`;
   return (
-    <span role="listitem" className={`absolute top-1/2 -translate-y-1/2 z-20 ${side === "left" ? "left-0" : "right-0"}`}>
+    <span
+      role="listitem"
+      className={`absolute top-1/2 -translate-y-1/2 z-20 ${side === "left" ? "left-0" : "right-0"}`}
+      style={centerY != null ? { top: centerY } : undefined}
+    >
       {link && item.id ? (
         <Link href={`/wardrobe/item/${item.id}`} className={`${cls} hover:underline`}>
           {body}
@@ -77,7 +84,13 @@ export default function OutfitStack({ items, scale = 1, overlay = null, linkPiec
                       <Cutout item={item} label="" maxHeight={row.height} className={`${ROLE_WIDTH[role]} h-full`} />
                     )}
                   </span>
-                  <Caption item={item} number={number} side={side} link={linkPieces} />
+                  <Caption
+                    item={item}
+                    number={number}
+                    side={side}
+                    link={linkPieces}
+                    centerY={anchor === "top" && drawHeight ? Math.round(drawHeight / 2) : undefined}
+                  />
                 </React.Fragment>
               );
             })}
