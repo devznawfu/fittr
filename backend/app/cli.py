@@ -3,6 +3,7 @@
     flask --app run cv-download            download SAM2 + OpenFashionCLIP weights
     flask --app run cv-status              which backend uploads will use, and why
     flask --app run cv-wipe-items [--yes]  delete garments tagged by the stand-in
+    flask --app run demo-seed --email ... --photos ...   fill a demo account (app/demo_seed.py)
 """
 import json
 from pathlib import Path
@@ -12,6 +13,20 @@ from flask import current_app
 
 
 def register_cli(app):
+    @app.cli.command("demo-seed")
+    @click.option("--email", required=True, help="The demo account (must have signed in with Google once).")
+    @click.option("--photos", "photos_dir", required=True, type=click.Path(path_type=Path),
+                  help="Folder of photos, one subfolder per capture type (top, jacket, pants, shoes, ...).")
+    @click.option("--reset", is_flag=True, help="Clear this account's garments and outfits first (asks first).")
+    @click.option("--yes", is_flag=True, help="Don't ask before --reset deletes anything.")
+    @click.option("--city", default=None, help="Geocode and save this city as the account's weather location.")
+    @click.option("--allow-standin", is_flag=True,
+                  help="Seed even if the CV models are not available (garments get the labelled stand-in).")
+    def demo_seed(email, photos_dir, reset, yes, city, allow_standin):
+        """Fill one account with garments and an outfit history, through the real API."""
+        from app.demo_seed import seed
+        seed(email, photos_dir, reset=reset, allow_standin=allow_standin, city=city, yes=yes)
+
     @app.cli.command("cv-download")
     def cv_download():
         """Download the SAM2-tiny and OpenFashionCLIP weights into CV_MODEL_DIR."""

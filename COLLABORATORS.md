@@ -215,9 +215,9 @@ Practise answering these out loud in 2–3 sentences each.
 
 ## 7. Development status
 
-_Last updated: 2026-12-07. Branch: `feat/thrift-zine-restyle`._
+_Last updated: 2026-12-07. Branch: `feat/demo-seed`._
 
-**Test suite:** `pytest` → **270 passed** (backend, run 2026-12-07; includes 13 tests of the real models, which are skipped on a machine without the weights). Frontend: `npm test` → **22 passed** (the guided-capture checks and the zine display helpers).
+**Test suite:** `pytest` → **282 passed** (backend, run 2026-12-07; includes 13 tests of the real models, which are skipped on a machine without the weights). Frontend: `npm test` → **22 passed** (the guided-capture checks and the zine display helpers).
 
 ### ✅ Done (from the initial scaffold)
 
@@ -271,7 +271,10 @@ _Last updated: 2026-12-07. Branch: `feat/thrift-zine-restyle`._
 | 4 | **Real CV models** (SAM2 + OpenFashionCLIP), benchmark speed, or document the stand-in honestly | Done in PR (`feat/real-cv-models`): GPU 0.3 s, CPU 1.5 s per garment |
 | 4b | **Guided capture**: camera screen, 6 live checks, green-light outline, `/api/capture/check` (CLAUDE.md §10) | Done in PR (`feat/guided-capture`), in Thrift Zine |
 | 4c | **Thrift Zine restyle**: new Tailwind tokens, fonts and textures; head-to-toe outfit stack on Today, Result and History (CLAUDE.md §3 item 5) | Done in PR (`feat/thrift-zine-restyle`) |
-| 5 | **Defense prep**: rewrite the README, demo script, seed demo account with ~15 garments | Not started |
+| 5 | **Defense prep**, part 1: `flask demo-seed` fills a demo account with ~15 garments and an outfit history | Done in PR (`feat/demo-seed`) |
+| 6 | **Feel and finish** (team decision 2026-12-07): real names and no placeholder content anywhere, calmer screens with one hero each, one signature moment (the daily "issue" with your outfit as the cover look; Shuffle flips to the next issue), then page transitions, shuffle animation and quiet UI sounds (off switch on YOU; calm mode and reduced-motion turn them down) | Not started |
+| 5 | **Defense prep**, part 2: rewrite the README and write the demo script, after Phase 6 so they describe the final app | Not started |
+| 7 | **Hardening**: deep code review, failure tests (Google, Open-Meteo, Redis or the worker down), limit and load tests, demo-day run tooling; last, repo cleanup and a fresh-clone check | Not started |
 
 Each phase lands as its own branch + PR. Watch the PR list to follow along.
 
@@ -297,6 +300,14 @@ Without Docker the app uses SQLite, local file storage and a local thread pool, 
 
 **For the real garment-recognition models** (otherwise uploads use the labelled stand-in), follow "Garment recognition models" in the README: install torch + `requirements-cv.txt`, then `flask --app run cv-download` (about 2 GB). Check with `flask --app run cv-status --load` or `http://localhost:5000/api/health`.
 
+**A demo closet in one command.** Sign in once with the Google account you'll demo with and save a city (or pass `--city`). Put photos in `backend/demo_photos/`, one subfolder per type (`top`, `jacket`, `pants`, `shorts`, `skirt`, `shoes`, `socks`, `cap`); that folder is never committed. Then, in `backend/`:
+
+```bash
+flask --app run demo-seed --email you@gmail.com --photos demo_photos --city "Cebu City"
+```
+
+It uploads every photo through the real API and models, then makes 6 outfits with the real engine (worn, accepted, rejected, one favorite), so Today, History, Favorites and the taste vector aren't empty. Re-seeding: add `--reset` (it asks before deleting that account's garments and photos). It refuses to seed with the stand-in unless you add `--allow-standin`. With Docker: `docker compose exec backend flask --app run demo-seed ...`.
+
 **The guided camera** works at `http://localhost:3000` on the laptop (browsers allow the camera on localhost). On a phone over the network it needs HTTPS (for example a tunnel); without it the page falls back to the gallery picker.
 
 **To sign in you need a Google OAuth client** (sign-in is Google-only, and there is no demo/mock login any more). It's free and takes about 5 minutes: follow the steps in `backend/.env.example`, then put the client ID and secret in `backend/.env` (without Docker) or in the root `.env` (Docker). Add your own Google account as a test user on the consent screen.
@@ -319,6 +330,7 @@ Without Docker the app uses SQLite, local file storage and a local thread pool, 
 
 | Date | Change |
 |---|---|
+| 2026-12-07 | **Phase 5, part 1 (demo seed)** on branch `feat/demo-seed`: `flask --app run demo-seed --email ... --photos ...` fills one signed-in account through the real internal API (upload → queue → SAM2 + OpenFashionCLIP → engine → feedback), so nothing is tagged or scored by hand. Gallery photos go up as plain uploads with a category hint, never with made-up camera checks. Safety: refuses the stand-in unless `--allow-standin`, refuses to seed on top of an existing closet, `--reset` asks first and touches only that account. **Roadmap changed (team decision):** new Phase 6 "feel and finish" (the app looked like a template: placeholder names, every block boxed and loud, outfits shown as a parts list, no motion), the README and demo script move after it, and the hardening pass becomes Phase 7. Verified: a throwaway database with 16 of Johnfranz's photos on the GPU (37 s in all; 3 review dots; 6 different outfits; taste vector built in the model space), then a real refusal and `--reset` re-seed. Not yet run on the Docker stack (Celery path). Tests: 282 backend. |
 | 2026-12-07 | **Phase 4c (Thrift Zine restyle)** on branch `feat/thrift-zine-restyle`: all screens rebuilt from the 12-screen canvas on one shared shell (`components/zine/`), with the head-to-toe outfit board from the real cut-outs, the score receipt, status stamps that differ in words (YES! / WORN / NOPE / MIXED), not only color, and inline confirms instead of `alert()` / `prompt()`. Backend: new `outfits.metrics` column, so the score breakdown comes back on `GET /api/outfits/<id>` and in history (additive). Where the canvas used mock data, the real contract wins: the style quiz saves one `style_preference` (the engine uses one), and the Mix "scenes" are the outfit's occasion. Old earthy components and tokens deleted. Found and fixed on the way: known problem #20 (unsigned images on analytics and capsule), and analytics styling prompts that said "New Garment". Verified: a throwaway backend (own SQLite + upload folder) with 15 real photos tagged by SAM2 + OpenFashionCLIP, every page screenshotted at 390 px signed in and out, and click-throughs of Shuffle (gives a different fit), Wear it → Result (logged + favorite), °F + calm mode, saving tags clears the review sticker, and capsule planning; `next build` passes for all 19 routes. Not yet tried: a real phone. Tests: 270 backend + 22 frontend. |
 | 2026-12-07 | **Known problem #18 fixed** on branch `fix/color-rule-labels`: a pair with black, white, gray or charcoal is no longer labelled "complementary" in the score breakdown; the score itself is unchanged. Tests: 267 backend. |
 | 2026-12-07 | **Phase 4b follow-up, from Johnfranz's own photos:** a dark gray cap was named "olive". Color names now use CIELAB distance, and a near-neutral only gets a neutral name (black, gray, white, cream). Re-run on the same 5 photos: cap gray, sneakers white, dress shoes black, jeans navy/denim, T-shirt black. Also added a safety rule: a SAM2 mask that runs along most of the photo's edge has swallowed the background, so it isn't trusted (plain-background mask + review dot). The T-shirt cut-out that prompted this was actually fine; the image viewer had hidden the transparency. Tests: 265 backend. |
