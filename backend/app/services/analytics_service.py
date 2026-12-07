@@ -13,7 +13,10 @@ class WardrobeAnalyticsService:
     def _generate_styling_prompt(item: Item) -> str:
         cat = (item.category or "").lower()
         color = item.color or "classic"
-        name = item.name or "garment"
+        # Unnamed uploads keep the API default; talk about what the piece is.
+        name = (item.name or "").strip()
+        if name.lower() in ("", "new garment", "untitled garment"):
+            name = item.subcategory or "piece"
 
         if cat == "upperwear":
             return f"Pair this {color} {name} with your favorite neutral bottoms for an easy refresh."

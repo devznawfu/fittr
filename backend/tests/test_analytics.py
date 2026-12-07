@@ -89,3 +89,12 @@ def test_analytics_image_links_are_signed_and_load(client, auth_headers):
     url = data["least_worn"][0]["image_url"]
     assert "sig=" in url and "expires=" in url
     assert client.get(url).status_code == 200
+
+
+def test_styling_prompt_never_says_new_garment():
+    from app.services.analytics_service import WardrobeAnalyticsService
+    item = Item(name="New Garment", category="footwear", subcategory="sneakers", color="white")
+    prompt = WardrobeAnalyticsService._generate_styling_prompt(item)
+    assert "New Garment" not in prompt and "sneakers" in prompt
+    named = Item(name="Lucky Jacket", category="outerwear", subcategory="jacket", color="olive")
+    assert "Lucky Jacket" in WardrobeAnalyticsService._generate_styling_prompt(named)
