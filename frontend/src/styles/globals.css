@@ -434,3 +434,12 @@ html, body {
 .zine-swatch-dot { width: 22px; height: 22px; border: 1.5px solid #1C1A17; display: block; }
 .zine-swatch[aria-pressed="true"] .zine-swatch-dot { outline: 2px solid #1C1A17; outline-offset: 2px; }
 .zine-swatch[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Flat-lay captions: a strip of pasted paper behind the words, so a caption
+   that runs over a sleeve stays readable. */
+.zine-label {
+  background: rgba(255, 253, 247, 0.88);
+  padding: 0 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}

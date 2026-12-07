@@ -5,21 +5,23 @@ import { displayName, flatLay, headToToe, slotOf } from "../../lib/zine";
 
 // Where each piece of a two-piece torso row sits: the jacket lies behind and
 // to the left, the top in front and to the right, like a styled flat-lay.
+// The jacket is wider and mostly hidden, so it peeks out on one side.
 const ROLE_STYLE = {
-  under: { transform: "translateX(-17%) rotate(calc(-3deg * var(--zine-tilt)))", zIndex: 0 },
-  over: { transform: "translateX(15%)", zIndex: 1 },
+  under: { transform: "translateX(-9%) rotate(calc(-3deg * var(--zine-tilt)))", zIndex: 0 },
+  over: { transform: "translateX(6%)", zIndex: 1 },
   solo: {},
 };
+const ROLE_WIDTH = { under: "max-w-[54%]", over: "max-w-[46%]", solo: "max-w-[58%]" };
 
 function Caption({ item, number, side, link }) {
   const worn = item.wear_count || 0;
   const body = (
     <>
-      <span className="text-[10px] font-bold tracking-[0.08em]">
+      <span className="zine-label text-[10px] font-bold tracking-[0.08em]">
         {String(number).padStart(2, "0")}
         {worn > 0 && <span className="text-zine-ink-muted"> · worn {worn}×</span>}
       </span>
-      <span className="block zine-note text-[16px] leading-[1.1]">{displayName(item)}</span>
+      <span className="zine-label zine-note text-[16px] leading-[1.15]">{displayName(item)}</span>
     </>
   );
   const cls = `flex flex-col justify-center min-h-[44px] max-w-[96px] ${side === "left" ? "items-start text-left" : "items-end text-right"}`;
@@ -70,7 +72,7 @@ export default function OutfitStack({ items, scale = 1, overlay = null, linkPiec
                     style={{ ...ROLE_STYLE[role], "--i": number - 1 }}
                     aria-hidden="true"
                   >
-                    <Cutout item={item} label="" maxHeight={row.height} className="max-w-[58%] h-full" />
+                    <Cutout item={item} label="" maxHeight={row.height} className={`${ROLE_WIDTH[role]} h-full`} />
                   </span>
                   <Caption item={item} number={number} side={side} link={linkPieces} />
                 </React.Fragment>
