@@ -81,17 +81,24 @@ def softmax(similarities: np.ndarray) -> np.ndarray:
     return exp / exp.sum()
 
 
-def select_label(probabilities: Sequence[float], hint: Optional[str] = None) -> Classification:
+def select_label(probabilities: Sequence[float], hint: Optional[str] = None,
+                 subcategories: Optional[Sequence[str]] = None) -> Classification:
     """Category = the one with the most probability mass (similar labels like
     t-shirt and polo shirt don't split the vote); confidence = that mass.
     With a valid category hint, the hint is the category, the subcategory is
-    the best label inside it, and the confidence is the hint's mass."""
+    the best label inside it, and the confidence is the hint's mass.
+    `subcategories` (a guided-capture family, e.g. Socks -> socks only) further
+    limits the subcategory; members outside the category are ignored."""
     probs = np.asarray(probabilities, dtype=np.float64)
     mass: Dict[str, float] = {}
     for label, p in zip(LABELS, probs):
         mass[label.category] = mass.get(label.category, 0.0) + float(p)
     category = hint if hint in mass else max(mass, key=mass.get)
-    best = max((i for i, label in enumerate(LABELS) if label.category == category), key=lambda i: probs[i])
+    candidates = [i for i, label in enumerate(LABELS) if label.category == category]
+    if subcategories:
+        in_family = [i for i in candidates if LABELS[i].subcategory in subcategories]
+        candidates = in_family or candidates
+    best = max(candidates, key=lambda i: probs[i])
     return Classification(category, LABELS[best].subcategory, round(mass[category], 4))
 
 
