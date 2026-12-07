@@ -124,21 +124,6 @@ export function flatLay(items, scale = 1) {
   });
 }
 
-// Footwear photos come two ways: the guided camera asks for ONE shoe, side
-// view (CLAUDE.md 10.1), while gallery photos and socks are often a pair. A
-// single shoe or sock is drawn twice on the board so every outfit ends in a
-// pair. One piece seen from the side is much wider than tall (about 2.5x);
-// a pair side by side is roughly square.
-export const SINGLE_PIECE_ASPECT = 1.8;
-
-/** Should this footwear cut-out be drawn as a pair? aspect = width / height,
- * or null while the image hasn't loaded. */
-export function drawAsPair(item, aspect) {
-  if (slotOf(item) !== "footwear") return false;
-  if (item?.capture_type === "shoes") return true; // the guide asks for one shoe
-  return typeof aspect === "number" && aspect >= SINGLE_PIECE_ASPECT;
-}
-
 /** Handwritten note under the label, e.g. "navy, worn 9×". */
 export function pieceNote(item) {
   const parts = [];

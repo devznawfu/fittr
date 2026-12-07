@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { drawAsPair, flatLay, displayName, groupByDay, issueLabel } from "../src/lib/zine.js";
+import { flatLay, displayName, groupByDay, issueLabel } from "../src/lib/zine.js";
 import { motionLevel, soundOn } from "../src/lib/motion.js";
 import { DEFAULT_PREFS } from "../src/lib/prefs.js";
 
@@ -96,14 +96,4 @@ test("shoes tuck under a trouser hem, not under shorts", () => {
   const withShorts = flatLay([{ slot: "bottom", subcategory: "shorts" }, { slot: "footwear" }]);
   assert.ok(withJeans[1].tuck > 0);
   assert.equal(withShorts[1].tuck, 0);
-});
-
-test("a single shoe or sock is drawn as a pair; a pair photo stays as it is", () => {
-  const guided = { slot: "footwear", capture_type: "shoes" };
-  assert.equal(drawAsPair(guided, null), true, "the guide always asks for one shoe");
-  assert.equal(drawAsPair({ slot: "footwear" }, 2.5), true, "one shoe, side view");
-  assert.equal(drawAsPair({ slot: "footwear", subcategory: "socks", capture_type: "socks" }, 2.2), true);
-  assert.equal(drawAsPair({ slot: "footwear" }, 1.3), false, "already a pair");
-  assert.equal(drawAsPair({ slot: "footwear" }, null), false, "not loaded yet");
-  assert.equal(drawAsPair({ slot: "bottom" }, 3), false, "only footwear");
 });
