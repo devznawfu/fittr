@@ -257,3 +257,48 @@ def test_generate_endpoint_returns_score_and_breakdown(client, auth_headers):
     outfit = res.get_json()["outfit"]
     assert outfit["score"] == outfit["metrics"]["score"]
     assert {i["slot"] for i in outfit["items"]} == {"top", "bottom"}
+
+
+def _socks(user, **kw):
+    item = make_item(user, "footwear", **kw)
+    item.subcategory = "socks"
+    db.session.commit()
+    return item
+
+
+def test_socks_never_replace_shoes(app):
+    # Socks are filed under footwear (CLAUDE.md 10.1), but an outfit with socks
+    # and no shoes is not an outfit: with any shoes owned, a shoe is picked,
+    # even when the socks would score better on color and taste.
+    user = make_user()
+    make_item(user, "upperwear", color="navy", emb=unit(0))
+    make_item(user, "lowerwear", color="navy", emb=unit(0))
+    socks = _socks(user, color="navy", emb=unit(0))
+    shoe = make_item(user, "footwear", color="red", emb=unit(5))
+    shoe.subcategory = "sneakers"
+    db.session.commit()
+    for _ in range(3):
+        result = ai_engine.generate_outfit(user.id, weather())
+        assert by_slot(result)["footwear"].id == shoe.id
+        save(user, result)
+    assert socks.id not in piece_ids(result)
+
+
+def test_shoes_win_even_when_only_socks_suit_the_weather(app):
+    user = make_user()
+    make_item(user, "upperwear")
+    make_item(user, "lowerwear")
+    _socks(user, lo=0, hi=40)
+    shoe = make_item(user, "footwear", lo=30, hi=40)  # outside today's 22 C
+    result = ai_engine.generate_outfit(user.id, weather(22))
+    assert by_slot(result)["footwear"].id == shoe.id
+    assert "footwear" in result["metrics"]["relaxed_slots"]  # said, not silent
+
+
+def test_socks_are_used_when_no_shoes_are_owned(app):
+    user = make_user()
+    make_item(user, "upperwear")
+    make_item(user, "lowerwear")
+    socks = _socks(user)
+    result = ai_engine.generate_outfit(user.id, weather())
+    assert by_slot(result)["footwear"].id == socks.id
