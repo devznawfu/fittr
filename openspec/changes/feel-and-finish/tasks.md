@@ -9,4 +9,4 @@
 - [x] Web Audio sounds + Sounds switch on YOU; calm and reduced motion
 - [x] CLAUDE.md section 3 motion and sound rules; COLLABORATORS progress
 - [x] Verify: throwaway backend + demo photos, screenshots, `next build`
-- [ ] Team picks one cover variant; delete the other two
+- [x] Team picks one cover variant (page turn); delete the other two
