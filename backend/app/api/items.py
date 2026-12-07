@@ -7,6 +7,8 @@ from app.models.job import AsyncJob
 from app.models.outfit import OutfitItem
 from app.core.middleware import jwt_required, validate_request, rate_limit, validate_image_upload, audit_log
 from app.schemas.item import ItemUpdateSchema
+from app.schemas.capture import parse_capture_upload
+from app.cv.capture import CAPTURE_TYPES
 from app.services.s3_service import storage_service
 from app.cv.weather_lookup import weather_suitability_for
 from app.tasks.cv_pipeline import dispatch_cv_pipeline
@@ -50,9 +52,16 @@ def upload_item():
             }
         }), status_code
 
+    # Guided capture (CLAUDE.md section 10): the capture type is the category
+    # hint; a failed check, or no checks at all (gallery fallback), means review.
+    capture, capture_err = parse_capture_upload(request.form)
+    if capture_err:
+        return jsonify({"error": {"code": "VALIDATION_ERROR", "message": capture_err}}), 400
+    capture_type = CAPTURE_TYPES[capture.capture_type] if capture else None
+
     # User provided optional hints (or default to auto-detected)
-    name = request.form.get("name", "New Garment")
-    category = request.form.get("category", "auto")
+    name = request.form.get("name") or (capture_type.label if capture_type else "New Garment")
+    category = capture_type.category if capture_type else request.form.get("category", "auto")
     color = request.form.get("color", "auto")
 
     # Generate persistent IDs
@@ -70,7 +79,8 @@ def upload_item():
         category=category,
         color=color,
         raw_image_key=raw_key,
-        needs_review=False
+        capture_type=capture.capture_type if capture else None,
+        needs_review=bool(capture and capture.needs_review)
     )
     db.session.add(item)
 

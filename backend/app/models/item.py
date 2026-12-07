@@ -42,6 +42,10 @@ class Item(db.Model):
     # from different backends are never compared.
     cv_backend: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
 
+    # Guided capture type (top, jacket, pants, ... CLAUDE.md 10.1) when the photo
+    # came through the capture flow; NULL for a plain upload.
+    capture_type: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+
     # Needs review flag (indicated by status dot in wardrobe grid)
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
 
@@ -97,6 +101,7 @@ class Item(db.Model):
             "display_image_url": processed_url or raw_url,
             "has_embedding": bool(self.embedding),
             "cv_backend": self.cv_backend or "heuristic",
+            "capture_type": self.capture_type,
             "needs_review": self.needs_review,
             "wear_count": self.wear_count or 0,
             "last_worn_at": self.last_worn_at.isoformat() if self.last_worn_at else None,
