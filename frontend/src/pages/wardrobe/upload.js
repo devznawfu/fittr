@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { itemsApi } from "../../lib/api";
+import { useAuth } from "../../hooks/useAuth";
 import { compressImage } from "../../lib/imageCompression";
 import TypePicker from "../../components/capture/TypePicker";
 import LiveGuide from "../../components/capture/LiveGuide";
@@ -15,7 +16,22 @@ const POLL_MS = 1500;
  * normal POST /api/items, plus capture_type and capture_checks (no checks =
  * gallery photo, which the server marks for review).
  */
+function SignedOut() {
+  return (
+    <section className="zine-card zine-shadow p-5 space-y-3">
+      <span className="zine-stamp text-lg">Signed out</span>
+      <p className="text-sm">
+        Sign in with Google first. Your photos are saved to your own closet, so the camera needs to know who you are.
+      </p>
+      <Link href="/login" className="zine-btn zine-btn-primary w-full">
+        Sign in
+      </Link>
+    </section>
+  );
+}
+
 export default function UploadPage() {
+  const { user, loading: authLoading } = useAuth();
   const [step, setStep] = useState("pick"); // pick | camera | processing
   const [captureType, setCaptureType] = useState(null);
   const [checks, setChecks] = useState(null);
@@ -43,7 +59,11 @@ export default function UploadPage() {
         const data = await itemsApi.uploadGarment(formData);
         setJobId(data.job_id);
       } catch (err) {
-        setError(err.message || "Upload failed. Check the photo and try again.");
+        setError(
+          err.status === 401
+            ? "You're signed out, so the photo wasn't saved. Sign in again, then come back and retry."
+            : err.message || "Upload failed. Check the photo and try again."
+        );
       }
     },
     [captureType]
@@ -101,7 +121,9 @@ export default function UploadPage() {
       </header>
       <div className="zine-checker" aria-hidden="true" />
       <main className="max-w-md mx-auto px-5 py-6">
-        {step === "pick" && (
+        {authLoading && <p className="zine-note text-lg text-zine-ink-muted">checking who you are...</p>}
+        {!authLoading && !user && step !== "processing" && <SignedOut />}
+        {!authLoading && user && step === "pick" && (
           <TypePicker
             onPick={(t) => {
               setCaptureType(t);
@@ -109,7 +131,7 @@ export default function UploadPage() {
             }}
           />
         )}
-        {step === "camera" && captureType && (
+        {!authLoading && user && step === "camera" && captureType && (
           <LiveGuide
             key={captureType.key}
             captureType={captureType}
