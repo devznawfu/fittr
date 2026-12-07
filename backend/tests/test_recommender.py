@@ -233,6 +233,21 @@ def test_color_rule_is_named():
     assert color_harmony_with_rule(["red", "purple", "orange"])[1] == "clash"
 
 
+def test_hueless_pairs_are_not_called_complementary():
+    # Known problem #18: black/white and black/gray were in COMPLEMENTARY_PAIRS, so
+    # navy + black + white was labelled "complementary". Black, white, gray and
+    # charcoal have no hue, so they can't be complements. Only the label changes:
+    # the score stays what it was.
+    assert color_harmony_with_rule(["navy", "black", "white"]) == (1.0, "neutral-balance")
+    assert color_harmony_with_rule(["white", "olive", "black"]) == (1.0, "neutral-balance")
+    assert color_harmony_with_rule(["gray", "black", "denim"]) == (1.0, "neutral-balance")
+
+
+def test_pairs_with_a_real_hue_stay_complementary():
+    assert color_harmony_with_rule(["blue", "brown", "white"])[1] == "complementary"
+    assert color_harmony_with_rule(["navy", "tan", "black"])[1] == "complementary"
+
+
 def test_generate_endpoint_returns_score_and_breakdown(client, auth_headers):
     user = User.query.filter_by(email="testuser@fittr.dev").one()
     make_item(user, "upperwear")
