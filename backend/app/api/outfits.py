@@ -57,6 +57,7 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
         occasion=result["occasion"],
         status="generated",
         score=result["score"],
+        metrics=result["metrics"],
     )
     for item, slot in result["pieces"]:
         outfit.pieces.append(OutfitItem(item_id=item.id, slot=slot))
@@ -67,7 +68,6 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
 
     items_lookup = build_items_lookup(outfit.item_ids, g.user_id)
     outfit_dict = outfit.to_dict(items_lookup=items_lookup)
-    outfit_dict["metrics"] = result["metrics"]
 
     return jsonify({
         "message": "Outfit generated successfully.",

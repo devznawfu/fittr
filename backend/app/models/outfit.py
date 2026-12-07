@@ -39,8 +39,10 @@ class Outfit(db.Model):
     name: Mapped[str] = mapped_column(String(120), default="Suggested Outfit")
     weather_context: Mapped[dict] = mapped_column(JSON, default=dict)
     occasion: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
-    # Section 8 score of the winning combination (breakdown is in the generate response).
+    # Section 8 score of the winning combination, and its breakdown (color,
+    # weather, taste, penalties) for the score receipt. NULL on old outfits.
     score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    metrics: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     # Latest feedback only: generated -> accepted / rejected / worn. The full
     # history is the outfit_feedback log.
@@ -79,6 +81,7 @@ class Outfit(db.Model):
             "item_ids": self.item_ids,
             "items": resolved_items,
             "score": self.score,
+            "metrics": self.metrics,
             "weather_context": self.weather_context or {},
             "occasion": self.occasion,
             "status": self.status,

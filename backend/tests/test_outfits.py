@@ -175,3 +175,21 @@ def test_generate_when_weather_is_down_is_502(client, auth_headers, weather_stub
     res = client.post("/api/outfits/generate", headers=auth_headers, json={"lat": 1.0, "lon": 2.0})
     assert res.status_code == 502
     assert res.get_json()["error"]["code"] == "WEATHER_UNAVAILABLE"
+
+
+def test_score_breakdown_is_stored_with_the_outfit(client, auth_headers, weather_stub):
+    """The Result receipt reads the breakdown after a reload, not only from /generate."""
+    seed_closet(client, auth_headers)
+    gen = client.post("/api/outfits/generate", headers=auth_headers, json={"lat": 14.6, "lon": 120.98})
+    assert gen.status_code == 201
+    generated = gen.get_json()["outfit"]["metrics"]
+    for key in ("color_harmony", "color_rule", "weather_fit", "preference_similarity",
+                "rejected_pair_penalty", "recent_penalty", "score"):
+        assert key in generated
+
+    outfit_id = gen.get_json()["outfit"]["id"]
+    again = client.get(f"/api/outfits/{outfit_id}", headers=auth_headers).get_json()["outfit"]
+    assert again["metrics"] == generated
+
+    history = client.get("/api/outfits/history", headers=auth_headers).get_json()["history"]
+    assert history[0]["metrics"] == generated
