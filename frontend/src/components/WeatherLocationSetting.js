@@ -54,29 +54,21 @@ export default function WeatherLocationSetting() {
   };
 
   return (
-    <div className="py-4 space-y-3">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <span className="font-semibold text-[#3B322C]">Weather location</span>
-          <p className="text-[11px] text-[#3B322C]/60 mt-0.5">
-            {saved
-              ? `Using ${placeLabel(saved)} for weather and outfits.`
-              : "Using your device's location when your browser allows it."}
-          </p>
-        </div>
-        {saved && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => save(null)}
-            className="min-h-[44px] text-xs text-[#3B322C] font-medium underline text-left sm:text-right"
-          >
-            Use device location instead
-          </button>
+    <section id="weather" aria-labelledby="weather-title" className="mt-5 scroll-mt-6">
+      <h2 id="weather-title" className="text-[11px] font-bold uppercase">
+        Weather spot
+      </h2>
+      <p className="text-xs mt-1">
+        {saved ? (
+          <>
+            Using <b>{placeLabel(saved)}</b> for weather and outfits.
+          </>
+        ) : (
+          "Using your device's location when the browser allows it."
         )}
-      </div>
+      </p>
 
-      <form onSubmit={search} className="flex gap-2">
+      <form onSubmit={search} className="flex gap-2 mt-2">
         <label htmlFor="city-search" className="sr-only">
           Search for your city
         </label>
@@ -86,45 +78,43 @@ export default function WeatherLocationSetting() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={saved ? "Change city, e.g. Cebu City" : "Set a city, e.g. Cebu City"}
-          className="flex-1 min-h-[44px] px-3 rounded-lg bg-[#F9F6F0] border border-[#3B322C]/20 text-xs text-[#3B322C] focus:outline-none focus:border-[#3B322C]"
+          className="zine-input flex-1"
         />
-        <button
-          type="submit"
-          disabled={busy}
-          className="min-h-[44px] px-4 rounded-lg bg-[#3B322C] text-[#F9F6F0] text-xs font-semibold disabled:opacity-60"
-        >
+        <button type="submit" disabled={busy} className="zine-btn zine-btn-ink">
           {busy ? "..." : "Search"}
         </button>
       </form>
 
-      <div aria-live="polite">
-        {error && <p className="text-[11px] text-[#3B322C] font-semibold">{error}</p>}
-        {message && <p className="text-[11px] text-[#3B322C]">✓ {message}</p>}
-        {results && results.length === 0 && (
-          <p className="text-[11px] text-[#3B322C]/70">No cities found for &ldquo;{query}&rdquo;. Try a different spelling.</p>
-        )}
+      <div aria-live="polite" className="text-[11px] mt-1">
+        {error && <p className="font-bold">✕ {error}</p>}
+        {message && <p>✓ {message}</p>}
+        {results && results.length === 0 && <p>No cities found for &ldquo;{query}&rdquo;. Try a different spelling.</p>}
       </div>
 
       {results && results.length > 0 && (
-        <ul className="border border-[#3B322C]/15 rounded-lg divide-y divide-[#3B322C]/10 bg-[#F9F6F0]">
+        <ul className="mt-2 border-2 border-zine-ink bg-zine-card">
           {results.map((place) => (
-            <li key={`${place.latitude},${place.longitude}`}>
+            <li key={`${place.latitude},${place.longitude}`} className="zine-row last:border-b-0">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => save(place)}
-                className="w-full min-h-[44px] px-3 text-left text-xs text-[#3B322C] hover:bg-[#F2ECE0]"
+                className="w-full min-h-[44px] px-3 text-left text-xs hover:bg-zine-paper-light"
               >
-                <span className="font-semibold">{place.name}</span>
-                <span className="text-[#3B322C]/60">
-                  {[place.admin1, place.country].filter(Boolean).length > 0 &&
-                    ` · ${[place.admin1, place.country].filter(Boolean).join(", ")}`}
-                </span>
+                <b>{place.name}</b>
+                {[place.admin1, place.country].filter(Boolean).length > 0 &&
+                  ` · ${[place.admin1, place.country].filter(Boolean).join(", ")}`}
               </button>
             </li>
           ))}
         </ul>
       )}
-    </div>
+
+      {saved && (
+        <button type="button" disabled={busy} onClick={() => save(null)} className="min-h-[44px] text-[11px] underline">
+          Use my device&apos;s location instead
+        </button>
+      )}
+    </section>
   );
 }
