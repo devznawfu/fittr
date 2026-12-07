@@ -267,7 +267,7 @@ Data mapping is **a specification linking source fields to target fields, writte
 | OpenFashionCLIP zero-shot vs the onboarding styles | `style_tags` | Top 2 of minimalist, casual, smart-casual, streetwear, classic, vintage | value |
 | OpenFashionCLIP image embedding | `embedding` | L2-normalize, store as vector(512) | value |
 | Category + subcategory | `weather_suitability` | Lookup table `app/cv/weather_lookup.py` (e.g. outerwear/jacket: min 0 / max 18 °C). Re-derived when a user corrects the category or subcategory | value |
-| Color + subcategory (else the category's plain word) | `name` | Only when the name is still a placeholder ("New Garment" or a bare capture label): "Navy jeans". `PATCH` re-derives it when the tags change and the name is still automatic; a typed name is never replaced. A startup backfill renames old placeholders once (`app/cv/naming.py`) | value |
+| Color + subcategory (else the category's plain word) | `name` | Only when the name is still a placeholder ("New Garment" or a bare capture label): "Navy jeans". The color goes in only once the tags are trusted (`needs_review = false`); a flagged item is named by its type ("Shorts"), so a guessed color is never printed as fact. `PATCH` re-derives it when the tags are corrected or confirmed and the name is still automatic; a typed name is never replaced. A startup backfill applies the same rule to old rows (`app/cv/naming.py`) | value |
 | Which backend ran | `cv_backend` | `sam2+openfashionclip` or `heuristic` | value |
 | Pipeline finished | `status` | `ready`, or `failed` + `async_jobs.error_message` | value |
 

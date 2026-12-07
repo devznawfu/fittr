@@ -6,7 +6,7 @@ from typing import List
 
 from sqlalchemy import inspect, text
 
-from app.cv.naming import auto_name, is_placeholder_name
+from app.cv.naming import is_automatic_name, trusted_name
 from app.models.outfit import slot_for_category
 
 LEGACY_STATUS_TO_ACTION = {"accepted": "accept", "rejected": "reject", "worn": "worn"}
@@ -84,24 +84,26 @@ def ensure_vector_index(conn, logger) -> None:
 
 
 def backfill_placeholder_names(conn, logger) -> int:
-    """Name tagged garments still called "New Garment" or a bare capture label
-    ("Top") from their tags, e.g. "Navy jeans" (Phase 6). Only placeholder
-    names on items the CV pipeline has finished are touched, so it is safe to
-    run on every start. Returns how many rows were renamed."""
+    """Give tagged garments their automatic name (Phase 6): "New Garment" or a
+    bare capture label ("Top") becomes "Navy jeans", and an automatic name
+    that carries an untrusted color (the item still needs review) loses it
+    ("Sage shorts" -> "Shorts"). Typed names are never touched, so it is safe
+    to run on every start. Returns how many rows were renamed."""
     if "items" not in inspect(conn).get_table_names():
         return 0
     rows = conn.execute(text(
-        "SELECT id, name, color, subcategory, category FROM items WHERE processed_image_key IS NOT NULL"
+        "SELECT id, name, color, subcategory, category, needs_review FROM items "
+        "WHERE processed_image_key IS NOT NULL"
     )).fetchall()
     renamed = 0
     for row in rows:
-        if not is_placeholder_name(row.name):
+        if not is_automatic_name(row.name, row.color, row.subcategory, row.category):
             continue
-        name = auto_name(row.color, row.subcategory, row.category)
-        if is_placeholder_name(name):
-            continue  # nothing better to say than the label it already has
+        name = trusted_name(row.color, row.subcategory, row.category, bool(row.needs_review))
+        if name == (row.name or "").strip():
+            continue
         conn.execute(text("UPDATE items SET name = :n WHERE id = :i"), {"n": name, "i": row.id})
         renamed += 1
     if renamed:
-        logger.info(f"Data: named {renamed} garments from their tags (were placeholders)")
+        logger.info(f"Data: renamed {renamed} garments from their tags")
     return renamed

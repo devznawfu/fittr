@@ -17,7 +17,7 @@ from app.cv import heuristic
 from app.cv.capture import CAPTURE_TYPES
 from app.cv.classify import Classification
 from app.cv.color import dominant_colors, nearest_palette_name
-from app.cv.naming import auto_name, is_placeholder_name
+from app.cv.naming import is_placeholder_name, trusted_name
 from app.cv.segment import (clean_mask, coarse_foreground, cutout_png, load_rgb, mask_is_reliable, masked_pixels,
                             on_white, prompt_box)
 from app.cv.weather_lookup import weather_suitability_for
@@ -168,11 +168,11 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
             if not item.style_tags:
                 item.style_tags = tags.style_tags
             item.weather_suitability = weather_suitability_for(item.category, item.subcategory)
-            if is_placeholder_name(item.name):
-                item.name = auto_name(item.color, item.subcategory, item.category)
             item.embedding = result.embedding
             item.cv_backend = result.backend
             item.needs_review = bool(result.needs_review or item.needs_review)
+            if is_placeholder_name(item.name):
+                item.name = trusted_name(item.color, item.subcategory, item.category, item.needs_review)
 
             job.progress = 100
             job.current_step = ("Garment analysis completed" if result.backend == cv_backend.MODELS

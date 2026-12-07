@@ -9,7 +9,7 @@ from app.core.middleware import jwt_required, validate_request, rate_limit, vali
 from app.schemas.item import ItemUpdateSchema
 from app.schemas.capture import parse_capture_upload
 from app.cv.capture import CAPTURE_TYPES
-from app.cv.naming import auto_name, is_automatic_name
+from app.cv.naming import is_automatic_name, trusted_name
 from app.services.s3_service import storage_service
 from app.cv.weather_lookup import weather_suitability_for
 from app.tasks.cv_pipeline import dispatch_cv_pipeline
@@ -223,9 +223,11 @@ def update_item(item_id: str, validated_data: ItemUpdateSchema):
         item.weather_suitability = weather_suitability_for(item.category, item.subcategory)
     if validated_data.needs_review is not None:
         item.needs_review = validated_data.needs_review
-    tags_changed = any(v is not None for v in (validated_data.category, validated_data.subcategory, validated_data.color))
-    if validated_data.name is None and auto_named and tags_changed and item.processed_image_key:
-        item.name = auto_name(item.color, item.subcategory, item.category)
+    # Tags corrected, or confirmed (needs_review cleared): the color may go in.
+    tags_touched = any(v is not None for v in (validated_data.category, validated_data.subcategory,
+                                                validated_data.color, validated_data.needs_review))
+    if validated_data.name is None and auto_named and tags_touched and item.processed_image_key:
+        item.name = trusted_name(item.color, item.subcategory, item.category, item.needs_review)
 
     db.session.commit()
     audit_log("item_tags_updated", g.user_id, {"item_id": item.id})

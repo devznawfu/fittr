@@ -242,7 +242,7 @@ export function receiptNotes(metrics) {
 /** One-line list of an outfit's pieces, e.g. "white t-shirt, navy jeans". */
 export function outfitNames(items) {
   return headToToe(items)
-    .map((it) => [it.color, (it.subcategory || it.name || "").toLowerCase()].filter(Boolean).join(" "))
+    .map((it) => [trustedColor(it), (it.subcategory || it.name || "").toLowerCase()].filter(Boolean).join(" "))
     .join(", ");
 }
 
@@ -254,11 +254,15 @@ const DEFAULT_NAMES = new Set([
   "top", "jacket", "pants", "shorts", "skirt", "shoes", "socks", "cap",
 ]);
 
+// A flagged piece's color is a guess, so it stays out of names until the
+// tags are confirmed (same rule as the API, app/cv/naming.py).
+const trustedColor = (item) => (item?.needs_review ? null : item?.color);
+
 /** "navy cap" for an unnamed piece, else the name the user gave it. */
 export function displayName(item) {
   const name = (item?.name || "").trim();
   if (!DEFAULT_NAMES.has(name.toLowerCase())) return name;
-  return [item?.color, item?.subcategory || (CATEGORY_LABEL[item?.category] || "piece").toLowerCase()]
+  return [trustedColor(item), item?.subcategory || (CATEGORY_LABEL[item?.category] || "piece").toLowerCase()]
     .filter(Boolean)
     .join(" ");
 }

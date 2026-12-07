@@ -46,6 +46,8 @@ test("cover lines: a typed name wins, else the tags", () => {
   assert.equal(displayName({ name: "Dad's hoodie", color: "gray", subcategory: "hoodie" }), "Dad's hoodie");
   assert.equal(displayName({ name: "Top", color: "navy", subcategory: "top" }), "navy top");
   assert.equal(displayName({ category: "footwear" }), "shoes");
+  // A flagged piece's color is a guess: kept out until the tags are confirmed.
+  assert.equal(displayName({ name: "Shorts", color: "sage", subcategory: "shorts", needs_review: true }), "shorts");
 });
 
 test("motion: reduced motion wins, then calm mode", () => {
