@@ -239,3 +239,6 @@ frontend/out/
 
 # CV model weights (flask cv-download), about 2 GB
 backend/cv_weights/
+
+# Personal photos for flask demo-seed (never public)
+backend/demo_photos/
