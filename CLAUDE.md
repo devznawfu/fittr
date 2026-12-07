@@ -190,7 +190,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 ### Wardrobe (`/api/items`) — JWT
 | Method | Path | Contract |
 |---|---|---|
-| POST | `` | multipart `file` (+ optional `capture_type`, `capture_checks`) → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing`. `capture_type` (one of the 10.1 keys: top, jacket, pants, shorts, skirt, shoes, socks, cap) fixes the category, names the item if no `name` is sent, and limits the subcategory to that type's family (10.1). `capture_checks` is a JSON object `{light, steady, background, in_frame, fills, type}` of true / false / null (null = not checked). Any `false`, or a guided upload with no checks (gallery fallback), sets `needs_review`. Bad type or checks → `400 VALIDATION_ERROR`. Without `capture_type` the upload is unchanged |
+| POST | `` | multipart `file` (+ optional `capture_type`, `capture_checks`) → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing`. `capture_type` (one of the 10.1 keys: top, jacket, pants, shorts, skirt, shoes, socks, cap) fixes the category and limits the subcategory to that type's family (10.1). `capture_checks` is a JSON object `{light, steady, background, in_frame, fills, type}` of true / false / null (null = not checked). Any `false`, or a guided upload with no checks (gallery fallback), sets `needs_review`. Bad type or checks → `400 VALIDATION_ERROR`. Without `capture_type` the upload is unchanged. Without a `name`, the item is named from its tags once tagged (7.3) |
 | GET | `/jobs/<job_id>` | → `{status, progress, current_step, item?}` (poll every ~1.5s until `completed`/`failed`) |
 | GET | `` | `?category=&color=&needs_review=` → `{items, count}` |
 | GET / PATCH / DELETE | `/<id>` | detail / correct tags / delete (also purges the embedding and the storage objects) |
@@ -264,6 +264,7 @@ Data mapping is **a specification linking source fields to target fields, writte
 | OpenFashionCLIP zero-shot vs the onboarding styles | `style_tags` | Top 2 of minimalist, casual, smart-casual, streetwear, classic, vintage | value |
 | OpenFashionCLIP image embedding | `embedding` | L2-normalize, store as vector(512) | value |
 | Category + subcategory | `weather_suitability` | Lookup table `app/cv/weather_lookup.py` (e.g. outerwear/jacket: min 0 / max 18 °C). Re-derived when a user corrects the category or subcategory | value |
+| Color + subcategory (else the category's plain word) | `name` | Only when the name is still a placeholder ("New Garment" or a bare capture label): "Navy jeans". `PATCH` re-derives it when the tags change and the name is still automatic; a typed name is never replaced. A startup backfill renames old placeholders once (`app/cv/naming.py`) | value |
 | Which backend ran | `cv_backend` | `sam2+openfashionclip` or `heuristic` | value |
 | Pipeline finished | `status` | `ready`, or `failed` + `async_jobs.error_message` | value |
 

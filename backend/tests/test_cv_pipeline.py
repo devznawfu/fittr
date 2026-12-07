@@ -61,9 +61,9 @@ def flat_lay_png():
     return buf.getvalue()
 
 
-def run_pipeline(app, category="auto"):
+def run_pipeline(app, category="auto", name="Test"):
     user = make_user()
-    item = Item(user_id=user.id, name="Test", category=category, color="auto", raw_image_key=f"raw/{user.id}/x.png")
+    item = Item(user_id=user.id, name=name, category=category, color="auto", raw_image_key=f"raw/{user.id}/x.png")
     db.session.add(item)
     db.session.commit()
     storage_service.upload_file(flat_lay_png(), item.raw_image_key, content_type="image/png")

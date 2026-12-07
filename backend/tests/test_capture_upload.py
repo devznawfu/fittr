@@ -82,7 +82,7 @@ def test_guided_capture_all_passed(client, auth_headers, use_models):
     item = item_of(upload(client, auth_headers, capture_type="shoes", capture_checks=ALL_PASSED))
     assert item.capture_type == "shoes"
     assert (item.category, item.subcategory) == ("footwear", "sneakers")
-    assert item.name == "Shoes"
+    assert item.name == f"{item.color.capitalize()} sneakers"  # named from its tags (Phase 6)
     assert item.needs_review is False
     assert models.seen[-1] == ("footwear", ("sneakers", "boots", "sandals", "dress shoes"))
     assert item.to_dict()["capture_type"] == "shoes"

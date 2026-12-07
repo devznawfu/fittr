@@ -74,13 +74,11 @@ def test_seeds_garments_and_a_real_history(app, photos):
 
     items = Item.query.filter_by(user_id=user.id).all()
     assert len(items) == 5
-    by_name = {}
-    for it in items:
-        by_name.setdefault(it.name, []).append(it)
-    # The folder is the capture type: it fixes the category and names the piece.
-    assert {it.category for it in by_name["Pants"] + by_name["Shorts"]} == {"lowerwear"}
-    assert {it.category for it in by_name["Shoes"]} == {"footwear"}
-    assert by_name["Top"][0].category == "upperwear"
+    # The folder fixes the category (pants, shorts -> lowerwear; shoes x2 ->
+    # footwear; top -> upperwear), and each piece is named from its tags once
+    # tagged, never left as the folder's label (Phase 6).
+    assert sorted(it.category for it in items) == ["footwear", "footwear", "lowerwear", "lowerwear", "upperwear"]
+    assert not any(it.name in ("Pants", "Shorts", "Shoes", "Top", "New Garment") for it in items)
     assert all(it.processed_image_key and it.embedding for it in items)
     assert all(j.status == "completed" for j in AsyncJob.query.filter_by(user_id=user.id))
 
