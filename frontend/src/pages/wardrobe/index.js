@@ -1,170 +1,130 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import Layout from "../../components/Layout";
-import GarmentCard from "../../components/GarmentCard";
+import ZineShell from "../../components/zine/ZineShell";
+import GarmentPolaroid from "../../components/zine/GarmentPolaroid";
+import Notice from "../../components/zine/Notice";
+import { useAuth } from "../../hooks/useAuth";
 import { itemsApi } from "../../lib/api";
+import { CATEGORY_TABS } from "../../lib/zine";
 
-const CATEGORY_CHIPS = [
-  { id: "", label: "All Categories" },
-  { id: "upperwear", label: "Upperwear" },
-  { id: "lowerwear", label: "Lowerwear" },
-  { id: "footwear", label: "Footwear" },
-  { id: "outerwear", label: "Outerwear" },
-  { id: "accessories", label: "Accessories" },
-];
-
-const COLOR_CHIPS = [
-  { id: "", label: "All Colors" },
-  { id: "black", label: "Black" },
-  { id: "white", label: "White" },
-  { id: "navy", label: "Navy" },
-  { id: "sage", label: "Sage" },
-  { id: "olive", label: "Olive" },
-  { id: "terracotta", label: "Terracotta" },
-  { id: "beige", label: "Beige" },
-  { id: "gray", label: "Gray" },
-  { id: "brown", label: "Brown" },
-];
-
-export default function WardrobePage() {
+/**
+ * CLOSET ("The Rack"): every garment as a polaroid, with category tabs, a
+ * color filter and a "to check" filter for low-confidence tags. The whole
+ * closet is loaded once and filtered here, so the counts stay right.
+ */
+function Rack() {
   const router = useRouter();
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState("");
+  const [category, setCategory] = useState("");
+  const [color, setColor] = useState("");
+  const [toCheck, setToCheck] = useState(false);
 
-  // Filters
-  const [selectedCategory, setSelectedCategory] = useState(router.query.category || "");
-  const [selectedColor, setSelectedColor] = useState(router.query.color || "");
-  const [needsReviewOnly, setNeedsReviewOnly] = useState(router.query.needs_review === "true");
-
-  const loadItems = useCallback(async () => {
-    setLoading(true);
-    try {
-      const filters = {};
-      if (selectedCategory) filters.category = selectedCategory;
-      if (selectedColor) filters.color = selectedColor;
-      if (needsReviewOnly) filters.needs_review = true;
-
-      const data = await itemsApi.getItems(filters);
-      setItems(data.items || []);
-    } catch (err) {
-      console.error("Failed to load items:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedCategory, selectedColor, needsReviewOnly]);
+  // Deep links: /wardrobe?category=footwear, ?needs_review=true, ?color=navy
+  useEffect(() => {
+    if (!router.isReady) return;
+    setCategory(String(router.query.category || ""));
+    setColor(String(router.query.color || ""));
+    setToCheck(router.query.needs_review === "true");
+  }, [router.isReady, router.query.category, router.query.color, router.query.needs_review]);
 
   useEffect(() => {
-    loadItems();
-  }, [loadItems]);
+    itemsApi
+      .getItems()
+      .then((data) => setItems(data.items || []))
+      .catch((err) => setError(err.message || "Couldn't load your closet."));
+  }, []);
+
+  const colors = useMemo(() => [...new Set((items || []).map((i) => i.color).filter(Boolean))].sort(), [items]);
+  const reviewCount = (items || []).filter((i) => i.needs_review).length;
+  const shown = (items || []).filter(
+    (i) => (!category || i.category === category) && (!color || i.color === color) && (!toCheck || i.needs_review)
+  );
 
   return (
-    <Layout>
-      <div className="space-y-8 pb-16">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#3B322C]/10 pb-6">
-          <div>
-            <h1 className="text-2xl font-semibold text-[#3B322C]">Digital Wardrobe</h1>
-            <p className="text-xs text-[#3B322C]/60 mt-1">
-              Your indexed garments, segmented and ready for outfit formulation.
-            </p>
-          </div>
-
-          <Link
-            href="/wardrobe/upload"
-            className="px-4 py-2.5 rounded-xl bg-[#E27D60] text-[#F9F6F0] text-xs font-semibold hover:bg-[#E27D60]/90 transition-colors self-start sm:self-center"
-          >
-            + Upload Garment
-          </Link>
-        </div>
-
-        {/* Thin Sage Pill Chips for Filters */}
-        <div className="space-y-4">
-          {/* Category Chips */}
-          <div className="flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
-            <span className="text-[11px] font-medium text-[#3B322C]/50 mr-2 whitespace-nowrap">
-              Category:
-            </span>
-            {CATEGORY_CHIPS.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3 py-1 rounded-full whitespace-nowrap border text-xs transition-colors ${
-                  selectedCategory === cat.id
-                    ? "bg-[#85A389] text-[#F9F6F0] border-[#85A389] font-medium"
-                    : "bg-[#F9F6F0] text-[#3B322C]/70 border-[#85A389]/40 hover:border-[#85A389]"
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Color Chips & Needs Review Pill */}
-          <div className="flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
-            <span className="text-[11px] font-medium text-[#3B322C]/50 mr-2 whitespace-nowrap">
-              Color:
-            </span>
-            {COLOR_CHIPS.map((col) => (
-              <button
-                key={col.id}
-                onClick={() => setSelectedColor(col.id)}
-                className={`px-3 py-1 rounded-full whitespace-nowrap border text-xs transition-colors ${
-                  selectedColor === col.id
-                    ? "bg-[#85A389] text-[#F9F6F0] border-[#85A389] font-medium"
-                    : "bg-[#F9F6F0] text-[#3B322C]/70 border-[#85A389]/40 hover:border-[#85A389]"
-                }`}
-              >
-                {col.label}
-              </button>
-            ))}
-
-            <span className="text-[#3B322C]/20 mx-1">|</span>
-
-            {/* Needs Review Toggle Pill */}
-            <button
-              onClick={() => setNeedsReviewOnly(!needsReviewOnly)}
-              className={`px-3 py-1 rounded-full whitespace-nowrap border text-xs transition-colors flex items-center space-x-1.5 ${
-                needsReviewOnly
-                  ? "bg-[#E27D60] text-[#F9F6F0] border-[#E27D60] font-medium"
-                  : "bg-[#F9F6F0] text-[#3B322C]/70 border-[#E27D60]/40 hover:border-[#E27D60]"
-              }`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${needsReviewOnly ? "bg-white" : "bg-[#E27D60]"}`} />
-              <span>Needs Review</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Uniform Grid of Garment Thumbnails */}
-        {loading ? (
-          <div className="py-20 text-center text-xs text-[#3B322C]/50">
-            Scanning digital closet...
-          </div>
-        ) : items.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {items.map((item) => (
-              <GarmentCard key={item.id} item={item} />
-            ))}
-          </div>
-        ) : (
-          <div className="p-16 rounded-2xl bg-[#F2ECE0]/40 border border-[#3B322C]/10 text-center space-y-3">
-            <h3 className="text-sm font-semibold text-[#3B322C]">No garments match this filter</h3>
-            <p className="text-xs text-[#3B322C]/60 max-w-sm mx-auto">
-              Try resetting your category or color filters, or upload new pieces to your wardrobe.
-            </p>
-            <div className="pt-2">
-              <Link
-                href="/wardrobe/upload"
-                className="px-4 py-2 rounded-xl bg-[#E27D60] text-[#F9F6F0] text-xs font-semibold"
-              >
-                Upload First Item
-              </Link>
-            </div>
-          </div>
+    <>
+      <div>
+        <h1 className="zine-display text-[60px]">The rack</h1>
+        {items && (
+          <span className="block text-[11px] font-bold mt-1 uppercase">
+            {items.length} piece{items.length === 1 ? "" : "s"}
+            {reviewCount > 0 && ` · ${reviewCount} to check`}
+          </span>
         )}
       </div>
-    </Layout>
+
+      <div className="zine-tabs mt-3" role="group" aria-label="Category">
+        {CATEGORY_TABS.map((t) => (
+          <button key={t.id} type="button" className="zine-tab" aria-pressed={category === t.id} onClick={() => setCategory(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 mt-3">
+        <label htmlFor="color-filter" className="text-[11px] font-bold uppercase">
+          Color
+        </label>
+        <select
+          id="color-filter"
+          value={color}
+          onChange={(e) => setColor(e.target.value)}
+          className="zine-input w-auto text-xs pr-6"
+        >
+          <option value="">any</option>
+          {colors.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        {reviewCount > 0 && (
+          <button
+            type="button"
+            aria-pressed={toCheck}
+            onClick={() => setToCheck(!toCheck)}
+            className={`min-h-[44px] px-3 border-2 text-[11px] font-bold uppercase ${
+              toCheck ? "bg-zine-tomato-button text-white border-zine-ink" : "border-dashed border-zine-ink"
+            }`}
+          >
+            {toCheck ? "✓ " : "● "}To check ({reviewCount})
+          </button>
+        )}
+      </div>
+
+      {error && <Notice title="Closet didn't load">{error}</Notice>}
+
+      {!items && !error ? (
+        <p className="zine-note text-lg mt-8 text-zine-ink-muted">flipping through the rack...</p>
+      ) : items && items.length === 0 ? (
+        <div className="zine-panel mt-6 p-6 text-center space-y-3">
+          <p className="zine-display text-3xl">Nothing here yet</p>
+          <p className="text-xs">Lay a piece flat on a plain floor and snap it. fittr cuts it out and tags it.</p>
+          <Link href="/wardrobe/upload" className="zine-btn zine-btn-primary">
+            + Snap your first piece
+          </Link>
+        </div>
+      ) : shown.length === 0 && items ? (
+        <p className="zine-note text-lg mt-8">nothing matches that filter.</p>
+      ) : (
+        <ul className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-6 pt-6 px-1">
+          {shown.map((item, i) => (
+            <li key={item.id}>
+              <GarmentPolaroid item={item} index={i} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
+export default function WardrobePage() {
+  const { user } = useAuth();
+  return (
+    <ZineShell title="Closet" wide authWhat="your closet">
+      {user && <Rack />}
+    </ZineShell>
+  );
+}

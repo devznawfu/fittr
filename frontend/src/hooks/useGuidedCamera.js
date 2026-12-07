@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { captureApi } from "../lib/api";
+import { readPrefs } from "../lib/prefs";
 import {
   ANALYSIS_HEIGHT,
   ANALYSIS_WIDTH,
@@ -89,7 +90,7 @@ export function useGuidedCamera(captureType, onCapture) {
     setCapturing(true);
     const payload = checksPayload(checksRef.current);
     const file = await grabPhoto(video, `${captureType.key}-capture.jpg`);
-    if (navigator.vibrate) navigator.vibrate(50);
+    if (navigator.vibrate && readPrefs().buzz) navigator.vibrate(50);
     stopCamera();
     onCapture(file, payload);
   }, [captureType.key, onCapture, stopCamera]);

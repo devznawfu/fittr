@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/router";
-import Layout from "../../components/Layout";
+import ZineShell from "../../components/zine/ZineShell";
 import { authApi, setStoredAccessToken } from "../../lib/api";
 import { useAuth } from "../../hooks/useAuth";
 import { describeSignInError } from "../../lib/authErrors";
@@ -8,7 +8,6 @@ import { describeSignInError } from "../../lib/authErrors";
 export default function AuthCallbackPage() {
   const router = useRouter();
   const { refreshUser } = useAuth();
-  const [status, setStatus] = useState("Authenticating your session...");
   const [error, setError] = useState("");
   const hasAttemptedRef = useRef(false);
 
@@ -24,7 +23,6 @@ export default function AuthCallbackPage() {
           ? "Google sign-in was cancelled."
           : `Google authentication error: ${oauthError}`
       );
-      setStatus("Authentication cancelled");
       return;
     }
 
@@ -44,7 +42,6 @@ export default function AuthCallbackPage() {
         }
       } catch (err) {
         setError(describeSignInError(err));
-        setStatus("Authentication error");
       }
     }
 
@@ -52,35 +49,23 @@ export default function AuthCallbackPage() {
   }, [router.isReady, router.query, refreshUser, router]);
 
   return (
-    <Layout>
-      <div className="max-w-md mx-auto py-20 text-center">
-        <div className="bg-[#F2ECE0]/60 p-8 rounded-2xl border border-[#3B322C]/10">
-          <div className="w-10 h-10 mx-auto rounded-full bg-[#85A389]/20 flex items-center justify-center mb-4">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#85A389] animate-ping"></span>
+    <ZineShell title="Signing in" requireAuth={false} nav={false}>
+      <section aria-live="polite" className="zine-receipt zine-rot mt-10 px-5 pt-5" style={{ "--r": "-1deg" }}>
+        <p className="zine-display text-2xl text-center">fittr</p>
+        <p className="text-[10px] text-center text-zine-ink-muted uppercase tracking-widest">members&apos; entrance</p>
+        <div className="zine-dashed my-3" />
+        {error ? (
+          <div className="space-y-3 text-xs">
+            <p className="zine-stamp text-lg">Not signed in</p>
+            <p>{error}</p>
+            <button type="button" onClick={() => router.push("/login")} className="zine-btn zine-btn-primary w-full">
+              Try again
+            </button>
           </div>
-
-          <h2 className="text-base font-semibold text-[#3B322C] mb-2">
-            {error ? "Authentication Interrupted" : status}
-          </h2>
-
-          {error ? (
-            <div className="space-y-4">
-              <p className="text-xs text-[#E27D60]">{error}</p>
-              <button
-                onClick={() => router.push("/login")}
-                className="px-4 py-2 rounded-xl bg-[#3B322C] text-[#F9F6F0] text-xs font-medium"
-              >
-                Return to Login
-              </button>
-            </div>
-          ) : (
-            <p className="text-xs text-[#3B322C]/60">
-              Synchronizing your wardrobe profile securely...
-            </p>
-          )}
-        </div>
-      </div>
-    </Layout>
+        ) : (
+          <p className="zine-note text-xl text-center pb-2">checking your pass with Google...</p>
+        )}
+      </section>
+    </ZineShell>
   );
 }
-

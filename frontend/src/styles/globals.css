@@ -2,55 +2,40 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg-cream: #F9F6F0;
-  --text-umber: #3B322C;
-  --accent-terracotta: #E27D60;
-  --secondary-sage: #85A389;
-  --hairline: rgba(59, 50, 44, 0.12);
-}
-
 * {
   box-sizing: border-box;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Thrift Zine paper everywhere (CLAUDE.md section 3, item 5). Fonts come from
+   next/font (see _app.js); .zine sets Space Mono on every page. */
 html, body {
-  background-color: #F9F6F0;
-  color: #3B322C;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: #EEE6D3;
+  color: #1C1A17;
+  font-family: ui-monospace, monospace;
   margin: 0;
   padding: 0;
   min-height: 100vh;
 }
 
-/* Custom scrollbar matching calm aesthetic */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #F9F6F0;
-}
-::-webkit-scrollbar-thumb {
-  background: #EAE0D0;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #85A389;
-}
+::selection { background: #E8B53A; color: #1C1A17; }
 
-/* Zero shadows strict rule */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #EEE6D3; }
+::-webkit-scrollbar-thumb { background: #1C1A17; }
+
+/* No blurred drop shadows, ever. The hard offset shadow below is the one
+   exception (.zine-shadow, .zine-btn). */
 * {
   box-shadow: none !important;
 }
 
 
 /* ------------------------------------------------------------------------
-   Thrift Zine (CLAUDE.md section 3, item 5). Everything is scoped to .zine,
-   so the earthy pages are untouched until the Phase 4c restyle. Textures are
-   CSS / inline SVG only (no image files). Tilt is 3 degrees at most.
+   Thrift Zine (CLAUDE.md section 3, item 5). Every page sits in a .zine root
+   (components/zine/ZineShell.js). Textures are CSS / inline SVG only (no
+   image files). Tilt is 3 degrees at most; calm mode sets it to 0.
    ------------------------------------------------------------------------ */
 .zine {
   --zine-tilt: 1;
@@ -62,7 +47,7 @@ html, body {
   isolation: isolate;
 }
 
-/* Calm mode (Phase 4c adds the Settings toggle; reduced motion gets it now). */
+/* Calm mode: the YOU page toggle, and automatic with reduced motion. */
 .zine.zine-calm,
 .zine-calm .zine { --zine-tilt: 0; --zine-grain-opacity: 0.06; }
 @media (prefers-reduced-motion: reduce) {
@@ -110,6 +95,14 @@ html, body {
 .zine a:focus-visible,
 .zine button:focus-visible { outline: 3px solid #2747C9; outline-offset: 2px; }
 .zine-btn-primary { background: #C23A24; color: #FFFFFF; }
+/* Big poster buttons (WEAR IT, SHUFFLE): Anton, 20px. */
+.zine-btn-lg {
+  font-family: var(--font-anton), Impact, sans-serif;
+  font-weight: 400;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  min-height: 52px;
+}
 .zine-btn-paper { background: #FFFDF7; color: #1C1A17; }
 .zine-btn-ink { background: #1C1A17; color: #F7F2E6; }
 
@@ -199,3 +192,141 @@ html, body {
     linear-gradient(135deg, #FFFDF7 6px, transparent 0) 0 0 / 12px 12px repeat-x,
     linear-gradient(225deg, #FFFDF7 6px, transparent 0) 0 0 / 12px 12px repeat-x;
 }
+
+/* ---- Phase 4c: shared pieces for every screen ---------------------------- */
+
+/* Tilt by a per-element angle (--r), switched off by calm mode. */
+.zine-rot { transform: rotate(calc(var(--r, 0deg) * var(--zine-tilt))); }
+
+/* Light paper panel with halftone dots: the outfit board. */
+.zine-panel {
+  background-color: #F7F2E6;
+  background-image: radial-gradient(rgba(28, 26, 23, 0.16) 1px, transparent 1.4px);
+  background-size: 7px 7px;
+  border: 2px solid #1C1A17;
+}
+.zine-tape-r { transform: rotate(calc(4deg * var(--zine-tilt))); }
+
+/* Mustard weather tag with a dashed edge. */
+.zine-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 6px 10px;
+  background: #E8B53A;
+  border: 1.5px dashed #1C1A17;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #1C1A17;
+}
+
+/* Round rubber stamp (score, logged feedback). */
+.zine-seal {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 3px solid #C23A24;
+  color: #A8321E;
+  background: rgba(238, 230, 211, 0.6);
+  transform: rotate(calc(var(--r, -3deg) * var(--zine-tilt)));
+}
+.zine-seal-num { font-family: var(--font-anton), Impact, sans-serif; line-height: 1; color: #C23A24; }
+.zine-seal-cap { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* Rectangular status stamp in lists. */
+.zine-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 2px solid currentColor;
+  font-family: var(--font-anton), Impact, sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  transform: rotate(calc(-3deg * var(--zine-tilt)));
+}
+.zine-status-yes { color: #1C1A17; background: #E8B53A; }
+.zine-status-worn { color: #2747C9; }
+.zine-status-nope { color: #A8321E; border-color: #C23A24; }
+.zine-status-mixed { color: #5E574D; }
+
+/* Folder tabs (closet categories, history / favorites). */
+.zine-tabs { display: flex; gap: 4px; border-bottom: 2px solid #1C1A17; overflow-x: auto; }
+.zine-tab {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid #1C1A17;
+  border-bottom: none;
+  background: #F7F2E6;
+  color: #1C1A17;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.zine-tab[aria-pressed="true"], .zine-tab[aria-current="page"] { background: #1C1A17; color: #EEE6D3; }
+
+/* Polaroid-style closet card. */
+.zine-polaroid {
+  position: relative;
+  display: block;
+  background: #FFFDF7;
+  border: 1px solid rgba(28, 26, 23, 0.25);
+  padding: 8px 8px 10px;
+  color: #1C1A17;
+}
+.zine-polaroid-img {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-image: radial-gradient(rgba(28, 26, 23, 0.14) 1px, transparent 1.4px);
+  background-size: 6px 6px;
+}
+
+/* Square on/off switch (YOU page). The text label is always next to it. */
+.zine-switch {
+  width: 50px;
+  height: 28px;
+  border: 2px solid #1C1A17;
+  padding: 2px;
+  display: flex;
+  background: #F7F2E6;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.zine-switch > span { width: 20px; height: 20px; background: #1C1A17; border: 1.5px solid #1C1A17; }
+.zine-switch[aria-checked="true"] { justify-content: flex-end; background: #C23A24; }
+.zine-switch[aria-checked="true"] > span { background: #FFFDF7; }
+
+/* Text inputs on paper. */
+.zine-input {
+  min-height: 44px;
+  width: 100%;
+  border: 2px solid #1C1A17;
+  background: #F7F2E6;
+  padding: 0 10px;
+  font-family: var(--font-space-mono), ui-monospace, monospace;
+  font-size: 14px;
+  color: #1C1A17;
+  border-radius: 0;
+}
+.zine-input:focus { outline: 3px solid #2747C9; outline-offset: 1px; }
+
+/* Dashed list rows. */
+.zine-row { border-bottom: 1.5px dashed #1C1A17; }
+
+/* Barcode strip (decoration only). */
+.zine-barcode {
+  display: block;
+  height: 34px;
+  background: repeating-linear-gradient(90deg, #1C1A17 0 2px, transparent 2px 4px, #1C1A17 4px 5px, transparent 5px 8px, #1C1A17 8px 11px, transparent 11px 13px, #1C1A17 13px 14px, transparent 14px 17px);
+}
+
+/* Bottom navigation bar. */
+.zine-nav a { min-height: 44px; display: inline-flex; align-items: center; }
+.zine-nav a:focus-visible { outline: 3px solid #E8B53A; outline-offset: 2px; }

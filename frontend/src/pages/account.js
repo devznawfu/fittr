@@ -1,434 +1,230 @@
-import React, { useState, useEffect } from "react";
-import { useRouter } from "next/router";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import Layout from "../components/Layout";
+import { useRouter } from "next/router";
+import ZineShell, { Dateline } from "../components/zine/ZineShell";
 import WeatherLocationSetting from "../components/WeatherLocationSetting";
+import Notice from "../components/zine/Notice";
 import { useAuth } from "../hooks/useAuth";
 import { userApi } from "../lib/api";
+import { setPref, usePrefs } from "../lib/prefs";
+import { issueDate } from "../lib/zine";
 
-export default function UnifiedAccountPage() {
+const TOGGLES = [
+  { key: "fahrenheit", label: "Show °F instead of °C" },
+  { key: "calm", label: "Calm mode (less grain, no tilt)" },
+  { key: "buzz", label: "Buzz when the camera snaps" },
+];
+
+function initials(name) {
+  return (name || "?")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+}
+
+function Row({ href, onClick, children, danger = false }) {
+  const cls = `zine-row w-full flex justify-between items-center min-h-[44px] text-xs font-bold uppercase text-left ${
+    danger ? "text-zine-tomato-text" : ""
+  }`;
+  const inner = (
+    <>
+      <span>{children}</span>
+      <span aria-hidden="true">→</span>
+    </>
+  );
+  return href ? (
+    <Link href={href} className={cls}>
+      {inner}
+    </Link>
+  ) : (
+    <button type="button" onClick={onClick} className={cls}>
+      {inner}
+    </button>
+  );
+}
+
+/** YOU: library card, weather city, display prefs, quiz, sign out, delete. */
+function MemberPage() {
   const router = useRouter();
   const { user, updateUser, logout } = useAuth();
+  const prefs = usePrefs();
 
-  // Tab State: "account" or "settings"
-  const [activeTab, setActiveTab] = useState("account");
-
-  // Sync tab with URL query parameter (?tab=settings or ?tab=account)
-  useEffect(() => {
-    if (router.isReady) {
-      if (router.query.tab === "settings") {
-        setActiveTab("settings");
-      } else {
-        setActiveTab("account");
-      }
-    }
-  }, [router.isReady, router.query.tab]);
-
-  const handleTabChange = (tabKey) => {
-    setActiveTab(tabKey);
-    router.replace(
-      {
-        pathname: "/account",
-        query: tabKey === "settings" ? { tab: "settings" } : {},
-      },
-      undefined,
-      { shallow: true }
-    );
-  };
-
-  // Account editing states
-  const [editingName, setEditingName] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.name || "");
-  const [savingName, setSavingName] = useState(false);
-  const [accountMsg, setAccountMsg] = useState("");
+  const [deleteStep, setDeleteStep] = useState(0); // 0 hidden, 1 asking
+  const [deleteText, setDeleteText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  // Update local name state when user object loads
+  useEffect(() => setName(user?.name || ""), [user?.name]);
+
+  // /account#weather (from "set your city" links) scrolls to the city search.
   useEffect(() => {
-    if (user?.name) {
-      setName(user.name);
-    }
-  }, [user]);
+    if (window.location.hash === "#weather") document.getElementById("weather")?.scrollIntoView();
+  }, []);
 
-  const handleUpdateName = async (e) => {
+  const saveName = async (e) => {
     e.preventDefault();
-    setSavingName(true);
+    setBusy(true);
+    setError("");
     try {
-      const data = await userApi.updateMe({ name });
+      const data = await userApi.updateMe({ name: name.trim() });
       updateUser(data.user);
-      setEditingName(false);
-      setAccountMsg("Display name updated successfully.");
-      setTimeout(() => setAccountMsg(""), 3000);
+      setEditing(false);
     } catch (err) {
-      alert("Failed to update profile: " + err.message);
+      setError(err.message || "Couldn't save your name.");
     } finally {
-      setSavingName(false);
+      setBusy(false);
     }
   };
 
-  // Settings states
-  const [units, setUnits] = useState("metric");
-  const [deleting, setDeleting] = useState(false);
-  const [settingsMsg, setSettingsMsg] = useState("");
-
-  const handleLogout = async () => {
+  const signOut = async () => {
     await logout();
-    router.push("/login");
+    router.push("/");
   };
 
-  const handleDeleteAccount = async () => {
-    const confirmation = prompt(
-      "Type 'DELETE' to confirm permanent deletion of your account, digital wardrobe, and outfit records:"
-    );
-    if (confirmation !== "DELETE") return;
-
-    setDeleting(true);
+  const deleteAccount = async () => {
+    setBusy(true);
+    setError("");
     try {
       await userApi.deleteAccount();
-      alert("Your account and all associated wardrobe data have been permanently removed.");
+      await logout();
       router.push("/");
     } catch (err) {
-      alert("Failed to delete account: " + err.message);
-      setDeleting(false);
+      setError(err.message || "Couldn't delete the account.");
+      setBusy(false);
     }
   };
 
+  const sizes = user?.sizes || {};
+  const card = (user?.id || "").replace(/-/g, "").slice(0, 6).toUpperCase();
+
   return (
-    <Layout>
-      <div className="max-w-5xl mx-auto py-6">
-        {/* Page Top Heading */}
-        <div className="border-b border-[#3B322C]/10 pb-6 mb-8">
-          <span className="text-xs uppercase tracking-wider text-[#85A389] font-semibold">
-            Preferences & Identity
+    <>
+      <Dateline left="Member page" right={issueDate(new Date())} />
+      <h1 className="zine-display text-[54px] mt-1">You</h1>
+
+      <section
+        aria-label="Library card"
+        className="zine-card zine-shadow zine-rot mt-2.5 p-3"
+        style={{ "--r": "-1deg" }}
+      >
+        <div className="flex justify-between text-[10px] font-bold">
+          <span>FITTR LIBRARY CARD</span>
+          <span>NO. {card}</span>
+        </div>
+        <div className="flex gap-3 mt-2.5 items-center">
+          <span
+            className="w-[62px] h-[62px] shrink-0 border-2 border-zine-ink bg-zine-tomato flex items-center justify-center zine-display text-[28px] text-zine-card"
+            style={{ backgroundImage: "radial-gradient(rgba(28,26,23,0.25) 1px, transparent 1.4px)", backgroundSize: "5px 5px" }}
+            aria-hidden="true"
+          >
+            {initials(user?.name)}
           </span>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[#3B322C] mt-1">
-            Account & Settings
-          </h1>
-          <p className="text-xs text-[#3B322C]/60 mt-1">
-            Manage your personal profile, silhouette sizing calibration, and system configurations in one place.
-          </p>
+          <div className="min-w-0">
+            {editing ? (
+              <form onSubmit={saveName} className="flex gap-1.5">
+                <label htmlFor="display-name" className="sr-only">
+                  Display name
+                </label>
+                <input id="display-name" value={name} onChange={(e) => setName(e.target.value)} className="zine-input text-xs" maxLength={120} />
+                <button type="submit" disabled={busy || !name.trim()} className="zine-btn zine-btn-ink px-2">
+                  Save
+                </button>
+              </form>
+            ) : (
+              <p className="zine-display text-[26px] truncate">{user?.name || "Student"}</p>
+            )}
+            <p className="text-[11px] mt-1 truncate">{user?.email}</p>
+            <p className="inline-block mt-1 px-1.5 border-[1.5px] border-zine-cobalt text-zine-cobalt text-[10px] font-bold">
+              SIGNED IN WITH GOOGLE
+            </p>
+          </div>
         </div>
+        <div className="flex items-end justify-between mt-2">
+          <span className="zine-barcode w-40 h-[18px]" aria-hidden="true" />
+          {!editing && (
+            <button type="button" onClick={() => setEditing(true)} className="min-h-[44px] px-1 text-[11px] underline">
+              edit name
+            </button>
+          )}
+        </div>
+      </section>
 
-        {/* 2-Column Split: Left Sidebar & Right Dynamic Content */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-          {/* Left-Hand Sidebar (Columns 1-4) */}
-          <aside className="md:col-span-4 bg-[#F2ECE0]/60 rounded-2xl border border-[#3B322C]/10 p-3 space-y-1">
-            <div className="px-3 py-2 text-[11px] font-semibold text-[#3B322C]/40 uppercase tracking-wider">
-              Navigation
-            </div>
+      {error && <Notice title="That didn't work">{error}</Notice>}
 
-            {/* Row 1: Account */}
+      <WeatherLocationSetting />
+
+      <section aria-label="Display" className="mt-4 border-t-[1.5px] border-dashed border-zine-ink">
+        {TOGGLES.map((t) => (
+          <div key={t.key} className="zine-row flex items-center justify-between min-h-[48px] text-xs gap-3">
+            <span id={`pref-${t.key}`}>{t.label}</span>
             <button
               type="button"
-              onClick={() => handleTabChange("account")}
-              className={`w-full text-left px-4 py-3 rounded-xl text-xs font-medium transition-all flex items-center justify-between ${
-                activeTab === "account"
-                  ? "bg-[#F9F6F0] text-[#E27D60] font-semibold border border-[#E27D60]/20 shadow-none"
-                  : "text-[#3B322C]/70 hover:text-[#3B322C] hover:bg-[#F2ECE0]"
-              }`}
+              role="switch"
+              aria-checked={Boolean(prefs[t.key])}
+              aria-labelledby={`pref-${t.key}`}
+              onClick={() => setPref(t.key, !prefs[t.key])}
+              className="zine-switch"
             >
-              <div className="flex items-center space-x-3">
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    activeTab === "account" ? "bg-[#E27D60]" : "bg-[#3B322C]/25"
-                  }`}
-                />
-                <span>Account</span>
-              </div>
-              <span className="text-[10px] text-[#3B322C]/40">Profile & Access</span>
+              <span />
             </button>
+          </div>
+        ))}
+      </section>
 
-            {/* Row 2: Settings */}
-            <button
-              type="button"
-              onClick={() => handleTabChange("settings")}
-              className={`w-full text-left px-4 py-3 rounded-xl text-xs font-medium transition-all flex items-center justify-between ${
-                activeTab === "settings"
-                  ? "bg-[#F9F6F0] text-[#E27D60] font-semibold border border-[#E27D60]/20 shadow-none"
-                  : "text-[#3B322C]/70 hover:text-[#3B322C] hover:bg-[#F2ECE0]"
-              }`}
-            >
-              <div className="flex items-center space-x-3">
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    activeTab === "settings" ? "bg-[#E27D60]" : "bg-[#3B322C]/25"
-                  }`}
-                />
-                <span>Settings</span>
-              </div>
-              <span className="text-[10px] text-[#3B322C]/40">System Preferences</span>
-            </button>
-
-            {/* Quick Session Indicator at bottom of sidebar */}
-            <div className="pt-4 mt-4 border-t border-[#3B322C]/10 px-3 pb-2 text-[11px] text-[#3B322C]/50 flex items-center justify-between">
-              <span className="truncate max-w-[150px]">{user?.email}</span>
-              <button
-                onClick={handleLogout}
-                className="text-[#E27D60] hover:underline text-[11px] font-medium"
-              >
-                Sign Out
-              </button>
-            </div>
-          </aside>
-
-          {/* Right-Side Dynamic Content (Columns 5-12) */}
-          <section className="md:col-span-8 bg-[#F9F6F0]">
-            {/* DYNAMIC VIEW 1: ACCOUNT CONTENT */}
-            {activeTab === "account" && (
-              <div className="space-y-6">
-                {accountMsg && (
-                  <div className="p-3 rounded-xl bg-[#85A389]/15 border border-[#85A389]/30 text-xs text-[#85A389] text-center font-medium">
-                    {accountMsg}
-                  </div>
-                )}
-
-                {/* Profile Overview Card */}
-                <div className="bg-[#F2ECE0]/60 p-6 rounded-2xl border border-[#3B322C]/10 space-y-4">
-                  <div className="flex items-center space-x-4">
-                    <div className="w-14 h-14 rounded-full bg-[#EAE0D0] flex items-center justify-center text-lg font-semibold text-[#3B322C]">
-                      {user?.name ? user.name.charAt(0).toUpperCase() : "U"}
-                    </div>
-                    <div>
-                      <h2 className="text-base font-semibold text-[#3B322C]">
-                        {user?.name || "Student"}
-                      </h2>
-                      <p className="text-xs text-[#3B322C]/60">{user?.email}</p>
-                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#85A389]/15 text-[#85A389] text-[10px] font-medium capitalize">
-                          {user?.style_preference || "Minimalist"} Style
-                        </span>
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#3B322C]/10 text-[#3B322C] text-[10px] font-medium capitalize">
-                          {user?.body_type || "Proportional"} Silhouette
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Stacked Text-Link Rows Separated by Hairline Dividers */}
-                <div className="border-t border-[#3B322C]/10 divide-y divide-[#3B322C]/10 text-xs">
-                  {/* Edit Display Name */}
-                  <div className="py-4">
-                    {editingName ? (
-                      <form onSubmit={handleUpdateName} className="flex items-center space-x-2">
-                        <input
-                          type="text"
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          className="px-3 py-1.5 rounded-lg bg-[#F2ECE0]/70 border border-[#3B322C]/15 text-xs text-[#3B322C] focus:outline-none focus:border-[#E27D60]"
-                        />
-                        <button
-                          type="submit"
-                          disabled={savingName}
-                          className="px-3.5 py-1.5 rounded-lg bg-[#E27D60] text-[#F9F6F0] text-xs font-semibold hover:bg-[#E27D60]/90"
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingName(false)}
-                          className="text-xs text-[#3B322C]/50 hover:text-[#3B322C] px-2"
-                        >
-                          Cancel
-                        </button>
-                      </form>
-                    ) : (
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="font-semibold text-[#3B322C]">Display Name</span>
-                          <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                            {user?.name || "None specified"}
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => setEditingName(true)}
-                          className="text-[#E27D60] font-medium hover:underline"
-                        >
-                          Edit
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Sizing Profile */}
-                  <div className="py-4 flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-[#3B322C]">Sizing Profile</span>
-                      <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                        Tops: {user?.sizes?.tops || "M"} • Bottoms: {user?.sizes?.bottoms || "32"} • Shoes: {user?.sizes?.shoes || "10"}
-                      </p>
-                    </div>
-                    <Link href="/onboarding" className="text-[#85A389] font-medium hover:underline">
-                      Re-run Intake &rarr;
-                    </Link>
-                  </div>
-
-                  {/* Body Silhouette */}
-                  <div className="py-4 flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-[#3B322C]">Body Silhouette Calibration</span>
-                      <p className="text-[11px] text-[#3B322C]/50 mt-0.5 capitalize">
-                        {user?.body_type || "Rectangle"} shape
-                      </p>
-                    </div>
-                    <Link href="/onboarding" className="text-[#85A389] font-medium hover:underline">
-                      Adjust &rarr;
-                    </Link>
-                  </div>
-
-                  {/* Connected Accounts */}
-                  <div className="py-4 flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-[#3B322C]">Connected Identity</span>
-                      <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                        {user?.google_connected
-                          ? `Signed in with Google${user?.email ? ` as ${user.email}` : ""}`
-                          : "Google account not linked. Sign out and sign in with Google."}
-                      </p>
-                    </div>
-                    <span className="text-[10px] text-[#85A389] font-medium bg-[#85A389]/15 px-2 py-0.5 rounded-full">
-                      Secured
-                    </span>
-                  </div>
-
-                  {/* Sign Out */}
-                  <div className="py-4 flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-[#3B322C]">Session</span>
-                      <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                        End your authenticated session on this browser
-                      </p>
-                    </div>
-                    <button
-                      onClick={handleLogout}
-                      className="text-xs text-[#3B322C]/70 hover:text-[#3B322C] font-medium px-3.5 py-1.5 rounded-lg border border-[#3B322C]/15 hover:border-[#3B322C]/30 bg-[#F9F6F0] transition-colors"
-                    >
-                      Sign Out
-                    </button>
-                  </div>
-
-                  {/* Delete Account */}
-                  <div className="py-4 flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-[#E27D60]">Permanently Delete Account</span>
-                      <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                        Purges all uploaded garments, their embeddings, and saved outfits.
-                      </p>
-                    </div>
-                    <button
-                      disabled={deleting}
-                      onClick={handleDeleteAccount}
-                      className="text-xs text-[#E27D60] font-medium hover:underline"
-                    >
-                      {deleting ? "Deleting..." : "Delete Account"}
-                    </button>
-                  </div>
-
-                  {/* Quick Shortcut to Settings */}
-                  <div className="py-4 flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-[#3B322C]">System Settings & Preferences</span>
-                      <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                        Switch units, adjust weather geolocation, and privacy controls
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleTabChange("settings")}
-                      className="text-[#E27D60] font-medium hover:underline"
-                    >
-                      View Settings &rarr;
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* DYNAMIC VIEW 2: SETTINGS CONTENT */}
-            {activeTab === "settings" && (
-              <div className="space-y-6">
-                {settingsMsg && (
-                  <div className="p-3 rounded-xl bg-[#85A389]/15 border border-[#85A389]/30 text-xs text-[#85A389] text-center font-medium">
-                    {settingsMsg}
-                  </div>
-                )}
-
-                <div className="border-t border-[#3B322C]/10 divide-y divide-[#3B322C]/10 text-xs">
-                  {/* Temperature & Measurement Units */}
-                  <div className="py-4 flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-[#3B322C]">Measurement Units</span>
-                      <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                        Affects weather display and clothing sizing scale
-                      </p>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUnits("metric");
-                          setSettingsMsg("Units updated to Metric (°C).");
-                          setTimeout(() => setSettingsMsg(""), 2500);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs transition-colors ${
-                          units === "metric"
-                            ? "bg-[#3B322C] text-[#F9F6F0]"
-                            : "bg-[#F2ECE0] text-[#3B322C]/60 hover:text-[#3B322C]"
-                        }`}
-                      >
-                        Metric (°C)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUnits("imperial");
-                          setSettingsMsg("Units updated to Imperial (°F).");
-                          setTimeout(() => setSettingsMsg(""), 2500);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs transition-colors ${
-                          units === "imperial"
-                            ? "bg-[#3B322C] text-[#F9F6F0]"
-                            : "bg-[#F2ECE0] text-[#3B322C]/60 hover:text-[#3B322C]"
-                        }`}
-                      >
-                        Imperial (°F)
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Weather location: saved city or device location (CLAUDE.md section 6) */}
-                  <WeatherLocationSetting />
-
-                  {/* Palette & Theme */}
-                  <div className="py-4 flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-[#3B322C]">Visual Aesthetic</span>
-                      <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                        Calm warm cream base (#F9F6F0) with terracotta & sage accents
-                      </p>
-                    </div>
-                    <span className="text-[11px] text-[#85A389] font-medium bg-[#85A389]/15 px-2.5 py-0.5 rounded-full">
-                      Standard Active
-                    </span>
-                  </div>
-
-                  {/* S3 Storage & Encryption */}
-                  <div className="py-4 flex items-center justify-between">
-                    <div>
-                      <span className="font-semibold text-[#3B322C]">Image Privacy Architecture</span>
-                      <p className="text-[11px] text-[#3B322C]/50 mt-0.5">
-                        Temporary signed HMAC / S3 URLs with automatic expiration
-                      </p>
-                    </div>
-                    <span className="text-[10px] text-[#85A389] font-medium">
-                      Enforced
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </section>
-        </div>
+      <p className="text-[11px] mt-4 leading-relaxed">
+        <b>STYLE:</b> {user?.style_preference || "not set"} · <b>SHAPE:</b> {user?.body_type || "not set"} · <b>SIZES:</b>{" "}
+        {[sizes.tops, sizes.bottoms, sizes.shoes].filter(Boolean).join(" / ") || "not set"}
+      </p>
+      <div className="mt-1 border-t-[1.5px] border-dashed border-zine-ink">
+        <Row href="/onboarding">Retake the style quiz</Row>
+        <Row href="/history">Back issues</Row>
+        <Row href="/analytics">Closet stats</Row>
+        <Row href="/capsule">Capsule planner</Row>
+        <Row onClick={signOut}>Sign out</Row>
+        <Row onClick={() => setDeleteStep(1)} danger>
+          Delete account and closet
+        </Row>
       </div>
-    </Layout>
+
+      {deleteStep === 1 && (
+        <div className="mt-3 border-2 border-dashed border-zine-tomato p-3 text-xs space-y-2" role="alertdialog" aria-labelledby="del-title">
+          <p id="del-title" className="font-bold">
+            This deletes your account, every garment photo and tag, and all outfits. It can&apos;t be undone.
+          </p>
+          <label htmlFor="del-confirm" className="block">
+            Type DELETE to confirm:
+          </label>
+          <input id="del-confirm" value={deleteText} onChange={(e) => setDeleteText(e.target.value)} className="zine-input" autoComplete="off" />
+          <div className="flex gap-2">
+            <button type="button" disabled={deleteText !== "DELETE" || busy} onClick={deleteAccount} className="zine-btn zine-btn-primary">
+              {busy ? "Deleting..." : "Delete everything"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteStep(0);
+                setDeleteText("");
+              }}
+              className="zine-btn zine-btn-paper"
+            >
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function AccountPage() {
+  const { user } = useAuth();
+  return (
+    <ZineShell title="You" authWhat="your member page">
+      {user && <MemberPage />}
+    </ZineShell>
   );
 }

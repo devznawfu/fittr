@@ -1,290 +1,294 @@
-import React, { useState, useEffect } from "react";
-import { useRouter } from "next/router";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import Layout from "../../../components/Layout";
+import { useRouter } from "next/router";
+import ZineShell, { Dateline } from "../../../components/zine/ZineShell";
+import Cutout from "../../../components/zine/Cutout";
+import Notice from "../../../components/zine/Notice";
+import { useAuth } from "../../../hooks/useAuth";
 import { itemsApi } from "../../../lib/api";
+import { useTemp } from "../../../lib/prefs";
+import { CATEGORY_LABEL, COLOR_HEX, PALETTE, displayName } from "../../../lib/zine";
 
-const CATEGORIES = ["upperwear", "lowerwear", "footwear", "outerwear", "accessories"];
-const COLORS = ["black", "white", "navy", "sage", "olive", "terracotta", "beige", "gray", "brown", "blue", "red", "cream"];
-const ALL_STYLE_TAGS = ["minimalist", "casual", "smart casual", "streetwear", "classic", "vintage", "everyday", "formal", "athletic"];
+const CATEGORIES = ["upperwear", "outerwear", "lowerwear", "footwear", "accessories"];
+// The style tags the CV pipeline writes (CLAUDE.md section 7.3).
+const STYLE_TAGS = ["minimalist", "casual", "smart-casual", "streetwear", "classic", "vintage"];
 
-export default function ItemDetailPage() {
+const BACKEND = {
+  "sam2+openfashionclip": "SAM2 cut-out + OpenFashionCLIP tags",
+  heuristic: "the stand-in (the AI models weren't running)",
+};
+
+function Swatch({ color }) {
+  return (
+    <span
+      className="inline-block w-3 h-3 border border-zine-ink align-[-1px]"
+      style={{ background: COLOR_HEX[color] || "transparent" }}
+      aria-hidden="true"
+    />
+  );
+}
+
+function ItemSheet({ id }) {
   const router = useRouter();
-  const { id } = router.query;
-
+  const temp = useTemp();
   const [item, setItem] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState(null);
+  const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [saveSuccess, setSaveSuccess] = useState(false);
-
-  // Editable fields
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("");
-  const [subcategory, setSubcategory] = useState("");
-  const [color, setColor] = useState("");
-  const [styleTags, setStyleTags] = useState([]);
-  const [season, setSeason] = useState("all-season");
-  const [needsReview, setNeedsReview] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
-
-    async function fetchItem() {
-      try {
-        const data = await itemsApi.getItem(id);
-        const it = data.item;
+    itemsApi
+      .getItem(id)
+      .then(({ item: it }) => {
         setItem(it);
-        setName(it.name || "");
-        setCategory(it.category || "upperwear");
-        setSubcategory(it.subcategory || "");
-        setColor(it.color || "black");
-        setStyleTags(it.style_tags || []);
-        setSeason(it.season || "all-season");
-        setNeedsReview(it.needs_review || false);
-      } catch (err) {
-        setError(err.message || "Failed to load garment item.");
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchItem();
+        setForm({
+          name: displayName(it),
+          category: it.category || "upperwear",
+          subcategory: it.subcategory || "",
+          color: it.color || "",
+          style_tags: it.style_tags || [],
+        });
+      })
+      .catch((err) => setLoadError(err.status === 404 ? "This piece isn't in your closet." : err.message));
   }, [id]);
 
-  const handleToggleTag = (tag) => {
-    if (styleTags.includes(tag)) {
-      setStyleTags(styleTags.filter((t) => t !== tag));
-    } else {
-      setStyleTags([...styleTags, tag]);
-    }
-  };
+  const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const toggleTag = (tag) =>
+    set("style_tags", form.style_tags.includes(tag) ? form.style_tags.filter((t) => t !== tag) : [...form.style_tags, tag]);
 
-  const handleSave = async (e) => {
+  const save = async (e) => {
     e.preventDefault();
     setSaving(true);
     setError("");
-    setSaveSuccess(false);
-
+    setMessage("");
     try {
-      const data = await itemsApi.updateItem(id, {
-        name,
-        category,
-        subcategory,
-        color,
-        style_tags: styleTags,
-        season,
-        needs_review: false, // Clearing needs_review once confirmed
-      });
-      setItem(data.item);
-      setNeedsReview(false);
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      // Saving confirms the tags, so the review dot goes away (CLAUDE.md 3.2).
+      const { item: updated } = await itemsApi.updateItem(id, { ...form, needs_review: false });
+      setItem(updated);
+      setMessage("Tags saved. The weather range follows the type you picked.");
     } catch (err) {
-      setError(err.message || "Failed to update item.");
+      setError(err.message || "Couldn't save the tags.");
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (!confirm("Are you sure you want to delete this garment? This will remove it from future outfit generations.")) {
-      return;
-    }
-
+  const remove = async () => {
+    setError("");
     try {
       await itemsApi.deleteItem(id);
       router.push("/wardrobe");
     } catch (err) {
-      alert("Failed to delete garment: " + err.message);
+      setError(err.message || "Couldn't remove it.");
     }
   };
 
-  if (loading) {
+  if (loadError) {
     return (
-      <Layout>
-        <div className="py-20 text-center text-xs text-[#3B322C]/50">
-          Loading garment specifications...
-        </div>
-      </Layout>
+      <Notice title="Piece not found" action={<Link href="/wardrobe" className="zine-btn zine-btn-paper">Back to the rack</Link>}>
+        {loadError}
+      </Notice>
     );
   }
+  if (!item || !form) return <p className="zine-note text-lg text-zine-ink-muted">pulling the tag...</p>;
 
-  if (error || !item) {
-    return (
-      <Layout>
-        <div className="py-16 text-center space-y-4">
-          <p className="text-xs text-[#E27D60]">{error || "Garment not found."}</p>
-          <Link href="/wardrobe" className="text-xs text-[#3B322C] underline">
-            Return to Wardrobe
-          </Link>
-        </div>
-      </Layout>
-    );
-  }
+  const ws = item.weather_suitability || {};
+  const goodFor =
+    typeof ws.min_temp === "number" && typeof ws.max_temp === "number"
+      ? `${temp(ws.min_temp)}–${temp(ws.max_temp)} · ${ws.rain_safe ? "rain-safe" : "not rain-safe"}`
+      : "not set";
+  const lastWorn = item.last_worn_at ? new Date(item.last_worn_at).toLocaleDateString([], { month: "short", day: "numeric" }) : null;
 
   return (
-    <Layout>
-      <div className="max-w-3xl mx-auto py-6">
-        {/* Navigation Breadcrumb */}
-        <div className="mb-6">
-          <Link href="/wardrobe" className="text-xs text-[#3B322C]/60 hover:text-[#3B322C]">
-            &larr; Back to Wardrobe
+    <form onSubmit={save}>
+      <Dateline
+        left={
+          <Link href="/wardrobe" className="min-h-[44px] inline-flex items-center">
+            ← The rack
           </Link>
-        </div>
+        }
+        right={`Item #${item.id.slice(0, 4).toUpperCase()}`}
+      />
 
-        {saveSuccess && (
-          <div className="mb-6 p-3 rounded-lg bg-[#85A389]/15 border border-[#85A389]/40 text-xs text-[#85A389] font-medium text-center">
-            Garment tags updated and re-indexed.
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-          {/* Garment Image Canvas */}
-          <div className="space-y-4">
-            <div className="relative aspect-square w-full rounded-2xl bg-[#F2ECE0]/70 border border-[#3B322C]/10 p-6 flex items-center justify-center overflow-hidden">
-              {needsReview && (
-                <div className="absolute top-4 right-4 px-2.5 py-1 rounded-full bg-[#E27D60]/15 text-[#E27D60] text-[11px] font-medium">
-                  Review Requested
-                </div>
-              )}
-              <img
-                src={item.processed_image_url || item.raw_image_url}
-                alt={item.name}
-                className="max-h-full max-w-full object-contain"
-              />
-            </div>
-
-            {/* Say which backend really tagged this piece (CLAUDE.md 3.4). */}
-            <div className="text-[11px] text-[#3B322C]/50 text-center">
-              {item.cv_backend === "sam2+openfashionclip"
-                ? "Cut out by SAM2 • tagged and embedded by OpenFashionCLIP"
-                : "Tagged by the simple stand-in (the AI models weren't running) • please check the tags"}
-            </div>
-          </div>
-
-          {/* Tag Editing Form */}
-          <form onSubmit={handleSave} className="space-y-6 bg-[#F2ECE0]/40 p-6 rounded-2xl border border-[#3B322C]/10">
-            <div>
-              <label className="block text-xs font-semibold text-[#3B322C] mb-1">
-                Garment Name
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#F9F6F0] border border-[#3B322C]/15 text-xs text-[#3B322C] focus:outline-none focus:border-[#E27D60]"
-              />
-            </div>
-
-            {/* Category Chips */}
-            <div>
-              <label className="block text-xs font-semibold text-[#3B322C] mb-2">
-                Category
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {CATEGORIES.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategory(cat)}
-                    className={`px-3 py-1.5 rounded-lg text-xs capitalize border transition-colors ${
-                      category === cat
-                        ? "bg-[#3B322C] text-[#F9F6F0] border-[#3B322C] font-medium"
-                        : "bg-[#F9F6F0] text-[#3B322C]/70 border-[#3B322C]/15 hover:border-[#3B322C]/40"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Color Selector */}
-            <div>
-              <label className="block text-xs font-semibold text-[#3B322C] mb-2">
-                Primary Color
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {COLORS.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    onClick={() => setColor(col)}
-                    className={`px-3 py-1 rounded-full text-xs capitalize border transition-colors ${
-                      color === col
-                        ? "bg-[#85A389] text-[#F9F6F0] border-[#85A389] font-medium"
-                        : "bg-[#F9F6F0] text-[#3B322C]/70 border-[#85A389]/40 hover:border-[#85A389]"
-                    }`}
-                  >
-                    {col}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Subcategory */}
-            <div>
-              <label className="block text-xs font-semibold text-[#3B322C] mb-1">
-                Subcategory / Silhouette
-              </label>
-              <input
-                type="text"
-                value={subcategory}
-                onChange={(e) => setSubcategory(e.target.value)}
-                placeholder="e.g. Linen button-down, relaxed jeans"
-                className="w-full px-3 py-2 rounded-lg bg-[#F9F6F0] border border-[#3B322C]/15 text-xs text-[#3B322C] focus:outline-none focus:border-[#E27D60]"
-              />
-            </div>
-
-            {/* Style Tag Chips */}
-            <div>
-              <label className="block text-xs font-semibold text-[#3B322C] mb-2">
-                Style Tags
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {ALL_STYLE_TAGS.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => handleToggleTag(tag)}
-                    className={`px-3 py-1 rounded-full text-xs capitalize border transition-colors ${
-                      styleTags.includes(tag)
-                        ? "bg-[#E27D60] text-[#F9F6F0] border-[#E27D60] font-medium"
-                        : "bg-[#F9F6F0] text-[#3B322C]/70 border-[#3B322C]/15 hover:border-[#3B322C]/30"
-                    }`}
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Save Action */}
-            <div className="pt-2">
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full py-2.5 rounded-xl bg-[#E27D60] text-[#F9F6F0] text-xs font-semibold hover:bg-[#E27D60]/90 transition-colors"
-              >
-                {saving ? "Saving Changes..." : "Save Garment Details"}
-              </button>
-            </div>
-
-            {/* Understated text link to delete */}
-            <div className="pt-4 border-t border-[#3B322C]/10 text-center">
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="text-xs text-[#3B322C]/40 hover:text-[#E27D60] transition-colors"
-              >
-                Delete this garment from wardrobe
-              </button>
-            </div>
-          </form>
-        </div>
+      <div className="zine-polaroid zine-rot mx-5 mt-4 p-2.5" style={{ "--r": "-1.5deg" }}>
+        <span className="zine-tape" style={{ left: "50%", marginLeft: -32, top: -11 }} aria-hidden="true" />
+        <span className="zine-polaroid-img h-52" style={{ backgroundColor: "#DCE0D0" }}>
+          <Cutout item={item} maxHeight={196} className="p-1" />
+        </span>
+        <label htmlFor="item-name" className="sr-only">
+          Name
+        </label>
+        <input
+          id="item-name"
+          value={form.name}
+          onChange={(e) => set("name", e.target.value)}
+          className="w-full mt-1 bg-transparent zine-note text-2xl border-b border-dashed border-zine-ink/40 focus:outline-none focus:border-zine-ink min-h-[44px]"
+        />
       </div>
-    </Layout>
+
+      {item.needs_review && (
+        <p className="mt-4 px-2.5 py-2 bg-zine-mustard border-2 border-zine-ink text-xs leading-snug">
+          ● fittr wasn&apos;t sure about this one
+          {item.cv_backend !== "sam2+openfashionclip" && " (the stand-in tagged it)"}. Stamp the right type and save:
+        </p>
+      )}
+
+      <fieldset className="mt-4">
+        <legend className="text-[11px] font-bold uppercase">Type</legend>
+        <div className="flex flex-wrap gap-2 mt-2">
+          {CATEGORIES.map((c, i) => {
+            const on = form.category === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={on}
+                onClick={() => set("category", c)}
+                className={`min-h-[44px] px-3 zine-display text-base tracking-wide zine-rot ${
+                  on ? "border-2 border-zine-tomato text-zine-tomato-text bg-zine-tomato/10" : "border-[1.5px] border-dashed border-zine-ink"
+                }`}
+                style={{ "--r": on ? `${i % 2 ? -3 : 3}deg` : "0deg" }}
+              >
+                {on && "✓ "}
+                {CATEGORY_LABEL[c]}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <label htmlFor="item-sub" className="block text-[11px] font-bold uppercase mt-4">
+        Kind
+      </label>
+      <input
+        id="item-sub"
+        value={form.subcategory}
+        onChange={(e) => set("subcategory", e.target.value)}
+        placeholder="e.g. jeans, sneakers, hoodie"
+        className="zine-input mt-1.5"
+      />
+
+      <fieldset className="mt-4">
+        <legend className="text-[11px] font-bold uppercase">Color</legend>
+        <div className="flex flex-wrap gap-1.5 mt-2">
+          {PALETTE.map((c) => {
+            const on = form.color === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={on}
+                onClick={() => set("color", c)}
+                className={`min-h-[44px] px-2 text-[11px] flex items-center gap-1.5 border-2 ${
+                  on ? "border-zine-ink bg-zine-card font-bold" : "border-transparent"
+                }`}
+              >
+                <Swatch color={c} />
+                {c}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <fieldset className="mt-4">
+        <legend className="text-[11px] font-bold uppercase">Style</legend>
+        <div className="flex flex-wrap gap-2 mt-2">
+          {STYLE_TAGS.map((t) => {
+            const on = form.style_tags.includes(t);
+            return (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleTag(t)}
+                className={`min-h-[44px] px-3 text-[11px] font-bold uppercase border-2 border-zine-ink ${
+                  on ? "bg-zine-ink text-zine-paper" : "bg-zine-paper-light"
+                }`}
+              >
+                {on ? "✓ " : "+ "}
+                {t}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <dl className="relative mt-5 bg-zine-card border-2 border-zine-ink py-2.5 pr-3 pl-8 text-xs leading-7">
+        <span
+          className="absolute left-2.5 top-1/2 -mt-1.5 w-3 h-3 rounded-full border-2 border-zine-ink bg-zine-paper"
+          aria-hidden="true"
+        />
+        <div className="flex justify-between gap-3">
+          <dt>COLOR</dt>
+          <dd className="text-right">
+            <Swatch color={item.color} /> {item.color || "—"}
+            {item.secondary_color && ` + ${item.secondary_color}`}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt>STYLE</dt>
+          <dd className="text-right">{(item.style_tags || []).join(" · ") || "—"}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt>GOOD FOR</dt>
+          <dd className="text-right">{goodFor}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt>WORN</dt>
+          <dd className="text-right">
+            {item.wear_count || 0}×{lastWorn && ` · last ${lastWorn}`}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3 leading-snug pt-1">
+          <dt>TAGGED BY</dt>
+          <dd className="text-right">{BACKEND[item.cv_backend] || BACKEND.heuristic}</dd>
+        </div>
+      </dl>
+
+      <div aria-live="polite">
+        {message && <Notice tone="info">{message}</Notice>}
+        {error && <Notice title="That didn't work">{error}</Notice>}
+      </div>
+
+      <button type="submit" disabled={saving} className="zine-btn zine-btn-primary zine-btn-lg w-full mt-5">
+        {saving ? "Saving..." : "Save tags"}
+      </button>
+
+      {confirmDelete ? (
+        <div className="mt-4 border-2 border-dashed border-zine-tomato p-3 text-xs space-y-2">
+          <p>Remove this piece, its photo and its tags for good? Outfits that used it lose it too.</p>
+          <div className="flex gap-2">
+            <button type="button" onClick={remove} className="zine-btn zine-btn-primary">
+              Yes, remove it
+            </button>
+            <button type="button" onClick={() => setConfirmDelete(false)} className="zine-btn zine-btn-paper">
+              Keep it
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setConfirmDelete(true)}
+          className="block mx-auto mt-3 min-h-[44px] px-3 text-xs text-zine-tomato-text underline"
+        >
+          remove from closet
+        </button>
+      )}
+    </form>
   );
 }
 
+export default function ItemDetailPage() {
+  const { user } = useAuth();
+  const { query, isReady } = useRouter();
+  return (
+    <ZineShell title="Piece" authWhat="this piece">
+      {user && isReady && query.id && <ItemSheet id={String(query.id)} />}
+    </ZineShell>
+  );
+}

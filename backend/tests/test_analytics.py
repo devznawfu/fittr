@@ -73,3 +73,28 @@ def test_closet_utilization_and_analytics_endpoint(app, client, auth_headers):
 
     col_dist = analytics["color_distribution"]
     assert len(col_dist) >= 2
+
+
+def test_analytics_image_links_are_signed_and_load(client, auth_headers):
+    """The media endpoint only serves signed links, so analytics must hand out signed ones."""
+    from tests.test_outfits import create_test_image
+    up = client.post(
+        "/api/items",
+        headers={"Authorization": auth_headers["Authorization"]},
+        data={"file": (create_test_image(), "top.png", "image/png"), "name": "Top", "category": "upperwear"},
+        content_type="multipart/form-data",
+    )
+    assert up.status_code == 202
+    data = client.get("/api/analytics/wardrobe?window=30", headers=auth_headers).get_json()["analytics"]
+    url = data["least_worn"][0]["image_url"]
+    assert "sig=" in url and "expires=" in url
+    assert client.get(url).status_code == 200
+
+
+def test_styling_prompt_never_says_new_garment():
+    from app.services.analytics_service import WardrobeAnalyticsService
+    item = Item(name="New Garment", category="footwear", subcategory="sneakers", color="white")
+    prompt = WardrobeAnalyticsService._generate_styling_prompt(item)
+    assert "New Garment" not in prompt and "sneakers" in prompt
+    named = Item(name="Lucky Jacket", category="outerwear", subcategory="jacket", color="olive")
+    assert "Lucky Jacket" in WardrobeAnalyticsService._generate_styling_prompt(named)

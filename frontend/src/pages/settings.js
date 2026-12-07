@@ -5,7 +5,7 @@ export default function SettingsRedirectPage() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace("/account?tab=settings");
+    router.replace("/account#weather");
   }, [router]);
 
   return null;

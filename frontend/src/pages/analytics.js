@@ -1,404 +1,174 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import Layout from "../components/Layout";
+import ZineShell, { Dateline } from "../components/zine/ZineShell";
+import Cutout from "../components/zine/Cutout";
+import Notice from "../components/zine/Notice";
+import ReceiptLine from "../components/capture/ReceiptLine";
+import { useAuth } from "../hooks/useAuth";
 import { analyticsApi } from "../lib/api";
+import { CATEGORY_LABEL, COLOR_HEX, displayName } from "../lib/zine";
 
 const WINDOWS = [
-  { days: 30, label: "Last 30 Days" },
-  { days: 90, label: "Last 90 Days" },
-  { days: 365, label: "Full Year" },
+  { days: 30, label: "30 days" },
+  { days: 90, label: "90 days" },
+  { days: 365, label: "Year" },
 ];
 
-export default function AnalyticsPage() {
-  const [selectedWindow, setSelectedWindow] = useState(30);
-  const [analytics, setAnalytics] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [rankingTab, setRankingTab] = useState("most"); // "most" | "least"
+const asPiece = (it) => ({ ...it, processed_image_url: it.image_url });
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }) : "never");
 
-  useEffect(() => {
-    async function loadAnalytics() {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await analyticsApi.getWardrobeAnalytics(selectedWindow);
-        setAnalytics(res.analytics);
-      } catch (err) {
-        setError(err.message || "Failed to load wardrobe analytics.");
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadAnalytics();
-  }, [selectedWindow]);
-
+function PieceRow({ item, right }) {
   return (
-    <Layout>
-      <div className="space-y-8 pb-16">
-        {/* Header with Window Selector */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between border-b border-[#3B322C]/10 pb-6 gap-4">
-          <div>
-            <div className="flex items-center space-x-2 text-xs uppercase tracking-wider text-[#85A389] font-semibold">
-              <span>Wardrobe Intelligence</span>
-              <span>·</span>
-              <span>Usage Telemetry</span>
-            </div>
-            <h1 className="text-3xl font-semibold text-[#3B322C] mt-1 tracking-tight">
-              Closet Utilization & Analytics
-            </h1>
-            <p className="text-sm text-[#3B322C]/60 mt-1 max-w-xl">
-              Track garment wear cycles, discover forgotten dormant pieces, and explore the
-              chromatic balance of your personal wardrobe.
-            </p>
-          </div>
-
-          {/* Time Window Buttons */}
-          <div className="flex items-center bg-[#F9F6F0] p-1 border border-[#3B322C]/15 rounded-lg space-x-1 shrink-0">
-            {WINDOWS.map((win) => (
-              <button
-                key={win.days}
-                type="button"
-                onClick={() => setSelectedWindow(win.days)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                  selectedWindow === win.days
-                    ? "bg-[#3B322C] text-[#F9F6F0] font-semibold"
-                    : "text-[#3B322C]/70 hover:text-[#3B322C]"
-                }`}
-              >
-                {win.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {error && (
-          <div className="p-4 bg-[#E27D60]/10 border border-[#E27D60]/20 rounded-xl text-xs text-[#E27D60]">
-            {error}
-          </div>
-        )}
-
-        {loading && (
-          <div className="py-20 text-center">
-            <span className="text-xs uppercase tracking-wider text-[#3B322C]/40 font-semibold animate-pulse">
-              Aggregating closet wear data...
-            </span>
-          </div>
-        )}
-
-        {!loading && analytics && (
-          <div className="space-y-8 animate-fadeIn">
-            {/* Top Metrics Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Utilization Circular / Big Stat Card */}
-              <div className="bg-[#F9F6F0] border border-[#3B322C]/10 rounded-xl p-6 flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs uppercase tracking-wider font-semibold text-[#3B322C]/60">
-                    Closet Utilization
-                  </span>
-                  <span className="text-[11px] text-[#85A389] font-medium">
-                    {selectedWindow}d Window
-                  </span>
-                </div>
-
-                <div className="my-4 flex items-baseline space-x-3">
-                  <span className="text-5xl font-bold tracking-tight text-[#E27D60]">
-                    {analytics.utilization_rate}%
-                  </span>
-                  <span className="text-xs text-[#3B322C]/60">
-                    {analytics.worn_items_count} of {analytics.total_items} items worn
-                  </span>
-                </div>
-
-                {/* Progress bar indicator */}
-                <div className="space-y-1.5">
-                  <div className="w-full bg-[#3B322C]/10 rounded-full h-2 overflow-hidden">
-                    <div
-                      className="bg-[#E27D60] h-2 rounded-full transition-all duration-500"
-                      style={{ width: `${Math.min(100, analytics.utilization_rate)}%` }}
-                    ></div>
-                  </div>
-                  <div className="flex justify-between text-[10px] text-[#3B322C]/50">
-                    <span>0%</span>
-                    <span>50% Target</span>
-                    <span>100%</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Total Wears & Activity */}
-              <div className="bg-[#F9F6F0] border border-[#3B322C]/10 rounded-xl p-6 flex flex-col justify-between">
-                <span className="text-xs uppercase tracking-wider font-semibold text-[#3B322C]/60">
-                  Total Wear Events Logged
-                </span>
-                <div className="my-4">
-                  <span className="text-5xl font-bold tracking-tight text-[#3B322C]">
-                    {analytics.total_wears}
-                  </span>
-                  <span className="text-xs text-[#3B322C]/60 block mt-1">
-                    Logged across accepted outfit pairings
-                  </span>
-                </div>
-                <div className="text-xs text-[#85A389] flex items-center space-x-1">
-                  <span>✓ Data feeds dynamic AI styling reinforcement</span>
-                </div>
-              </div>
-
-              {/* Dormant Items Stat */}
-              <div className="bg-[#F9F6F0] border border-[#3B322C]/10 rounded-xl p-6 flex flex-col justify-between">
-                <span className="text-xs uppercase tracking-wider font-semibold text-[#3B322C]/60">
-                  Dormant Pieces (&gt;60d Idle)
-                </span>
-                <div className="my-4">
-                  <span className="text-5xl font-bold tracking-tight text-[#3B322C]/80">
-                    {analytics.dormant_count}
-                  </span>
-                  <span className="text-xs text-[#3B322C]/60 block mt-1">
-                    Unworn or forgotten garments
-                  </span>
-                </div>
-                <Link
-                  href="#dormant-section"
-                  className="text-xs font-semibold text-[#E27D60] hover:underline"
-                >
-                  View Styling Prompts ↓
-                </Link>
-              </div>
-            </div>
-
-            {/* Dormant Pieces Discovery Section */}
-            <div id="dormant-section" className="bg-[#F9F6F0] border border-[#3B322C]/10 rounded-xl p-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-[#3B322C]/10 pb-3">
-                <div>
-                  <h2 className="text-lg font-semibold text-[#3B322C]">
-                    Rediscover Dormant Pieces
-                  </h2>
-                  <p className="text-xs text-[#3B322C]/60">
-                    Garments not logged in recent outfits. Revitalize your rotation with targeted styling ideas.
-                  </p>
-                </div>
-                <span className="text-xs font-semibold px-2.5 py-1 bg-[#E27D60]/10 text-[#E27D60] rounded-md">
-                  {analytics.dormant_count} Garments
-                </span>
-              </div>
-
-              {analytics.dormant_items?.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#85A389] font-medium">
-                  ✓ Fantastic! No dormant garments detected. All closet pieces are in active rotation.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {analytics.dormant_items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="bg-white border border-[#3B322C]/10 rounded-lg p-3.5 flex flex-col justify-between space-y-2.5"
-                    >
-                      <div className="flex items-center space-x-3">
-                        <div className="w-12 h-12 rounded bg-[#F9F6F0] border border-[#3B322C]/10 flex items-center justify-center shrink-0 overflow-hidden">
-                          {item.image_url ? (
-                            <img
-                              src={item.image_url}
-                              alt={item.name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <span className="text-xs font-semibold uppercase text-[#3B322C]/40">
-                              {(item.category || "").slice(0, 2)}
-                            </span>
-                          )}
-                        </div>
-                        <div className="truncate">
-                          <p className="text-xs font-semibold text-[#3B322C] truncate">
-                            {item.name}
-                          </p>
-                          <p className="text-[10px] text-[#3B322C]/50 capitalize">
-                            {item.category} · {item.color}
-                          </p>
-                          <p className="text-[10px] text-[#E27D60]">
-                            {item.wear_count === 0 ? "Never worn yet" : `Last worn: ${item.last_worn_at?.slice(0, 10)}`}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="bg-[#F9F6F0] border border-[#3B322C]/10 rounded p-2 text-[11px] text-[#3B322C]/80 italic">
-                        &ldquo;{item.styling_prompt}&rdquo;
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Wear Frequency Rankings & Closet Palette */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Wear Frequency Ranking */}
-              <div className="bg-[#F9F6F0] border border-[#3B322C]/10 rounded-xl p-6 space-y-4">
-                <div className="flex items-center justify-between border-b border-[#3B322C]/10 pb-3">
-                  <div>
-                    <h2 className="text-lg font-semibold text-[#3B322C]">
-                      Garment Wear Frequency
-                    </h2>
-                    <p className="text-xs text-[#3B322C]/60">
-                      Ranked by lifetime logged wear count and recency.
-                    </p>
-                  </div>
-                  <div className="flex items-center space-x-1 bg-white border border-[#3B322C]/15 rounded-lg p-0.5 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setRankingTab("most")}
-                      className={`px-2.5 py-1 rounded-md transition-colors ${
-                        rankingTab === "most"
-                          ? "bg-[#E27D60] text-white font-semibold"
-                          : "text-[#3B322C]/70"
-                      }`}
-                    >
-                      Most Worn
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRankingTab("least")}
-                      className={`px-2.5 py-1 rounded-md transition-colors ${
-                        rankingTab === "least"
-                          ? "bg-[#E27D60] text-white font-semibold"
-                          : "text-[#3B322C]/70"
-                      }`}
-                    >
-                      Least Worn
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  {(rankingTab === "most" ? analytics.most_worn : analytics.least_worn)?.slice(0, 7).map((item, idx) => (
-                    <div
-                      key={item.id}
-                      className="bg-white border border-[#3B322C]/10 rounded-lg p-2.5 flex items-center justify-between"
-                    >
-                      <div className="flex items-center space-x-3 truncate">
-                        <span className="text-xs font-bold text-[#3B322C]/40 w-4 text-center">
-                          #{idx + 1}
-                        </span>
-                        <div className="w-8 h-8 rounded bg-[#F9F6F0] flex items-center justify-center shrink-0 overflow-hidden">
-                          {item.image_url ? (
-                            <img
-                              src={item.image_url}
-                              alt={item.name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <span className="text-[9px] font-semibold text-[#3B322C]/40 uppercase">
-                              {(item.category || "").slice(0, 2)}
-                            </span>
-                          )}
-                        </div>
-                        <div className="truncate">
-                          <p className="text-xs font-medium text-[#3B322C] truncate">
-                            {item.name}
-                          </p>
-                          <p className="text-[10px] text-[#3B322C]/50 capitalize truncate">
-                            {item.category} · {item.color}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0 ml-3">
-                        <span className="text-xs font-bold text-[#3B322C] block">
-                          {item.wear_count} {item.wear_count === 1 ? "wear" : "wears"}
-                        </span>
-                        <span className="text-[10px] text-[#3B322C]/40 block">
-                          {item.last_worn_at ? item.last_worn_at.slice(0, 10) : "Never"}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Palette & Category Distribution */}
-              <div className="bg-[#F9F6F0] border border-[#3B322C]/10 rounded-xl p-6 space-y-6">
-                <div>
-                  <h2 className="text-lg font-semibold text-[#3B322C]">
-                    Wardrobe Palette & Category Distribution
-                  </h2>
-                  <p className="text-xs text-[#3B322C]/60">
-                    Proportions across clothing archetypes and primary colors.
-                  </p>
-                </div>
-
-                {/* Categories Breakdown */}
-                <div className="space-y-3">
-                  <span className="text-xs uppercase tracking-wider font-semibold text-[#3B322C]/60 block">
-                    Category Proportions
-                  </span>
-                  <div className="space-y-2">
-                    {(analytics.category_distribution || []).map((cat) => (
-                      <div key={cat.category} className="space-y-1">
-                        <div className="flex justify-between text-xs">
-                          <span className="capitalize font-medium text-[#3B322C]">
-                            {cat.category}
-                          </span>
-                          <span className="text-[#3B322C]/60">
-                            {cat.count} ({cat.percentage}%)
-                          </span>
-                        </div>
-                        <div className="w-full bg-[#3B322C]/10 rounded-full h-1.5 overflow-hidden">
-                          <div
-                            className="bg-[#85A389] h-1.5 rounded-full"
-                            style={{ width: `${cat.percentage}%` }}
-                          ></div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Color Families Breakdown */}
-                <div className="space-y-3 pt-3 border-t border-[#3B322C]/10">
-                  <span className="text-xs uppercase tracking-wider font-semibold text-[#3B322C]/60 block">
-                    Top Primary Colors
-                  </span>
-                  <div className="flex flex-wrap gap-2">
-                    {(analytics.color_distribution || []).slice(0, 8).map((col) => (
-                      <div
-                        key={col.color}
-                        className="bg-white border border-[#3B322C]/10 rounded-lg px-2.5 py-1.5 flex items-center space-x-2 text-xs"
-                      >
-                        <span
-                          className="w-3 h-3 rounded-full border border-black/10 shrink-0"
-                          style={{
-                            backgroundColor:
-                              col.color === "white"
-                                ? "#F8F8F8"
-                                : col.color === "cream"
-                                ? "#FDFBF7"
-                                : col.color === "terracotta"
-                                ? "#E27D60"
-                                : col.color === "sage"
-                                ? "#85A389"
-                                : col.color === "black"
-                                ? "#1A1A1A"
-                                : col.color === "denim"
-                                ? "#415A77"
-                                : col.color === "navy"
-                                ? "#1D2D44"
-                                : "#A3A3A3",
-                          }}
-                        ></span>
-                        <span className="capitalize font-medium text-[#3B322C]">
-                          {col.color}
-                        </span>
-                        <span className="text-[11px] text-[#3B322C]/50">
-                          {col.percentage}%
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </Layout>
+    <li>
+      <Link href={`/wardrobe/item/${item.id}`} className="zine-row flex items-center gap-3 min-h-[52px] py-1.5">
+        <span className="w-10 h-10 shrink-0 flex items-center justify-center">
+          <Cutout item={asPiece(item)} maxHeight={40} />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block zine-note text-[16px] truncate">{displayName(item)}</span>
+          <span className="block text-[10px] font-bold uppercase">{CATEGORY_LABEL[item.category] || item.category}</span>
+        </span>
+        <span className="text-[11px] font-bold text-right shrink-0">{right}</span>
+      </Link>
+    </li>
   );
 }
 
+/** Closet stats (extra feature): how much of the closet actually gets worn. */
+function Stats() {
+  const [windowDays, setWindowDays] = useState(30);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [ranking, setRanking] = useState("most");
+
+  useEffect(() => {
+    setData(null);
+    setError("");
+    analyticsApi
+      .getWardrobeAnalytics(windowDays)
+      .then((res) => setData(res.analytics))
+      .catch((err) => setError(err.message || "Couldn't load your stats."));
+  }, [windowDays]);
+
+  const ranked = (ranking === "most" ? data?.most_worn : data?.least_worn) || [];
+
+  return (
+    <>
+      <Dateline
+        left={
+          <Link href="/account" className="min-h-[44px] inline-flex items-center">
+            ← You
+          </Link>
+        }
+        right="Closet stats"
+      />
+      <h1 className="zine-display text-[54px] mt-1">
+        What gets <span className="text-zine-tomato">worn</span>
+      </h1>
+
+      <div className="zine-tabs mt-3" role="group" aria-label="Time window">
+        {WINDOWS.map((w) => (
+          <button key={w.days} type="button" className="zine-tab" aria-pressed={windowDays === w.days} onClick={() => setWindowDays(w.days)}>
+            {w.label}
+          </button>
+        ))}
+      </div>
+
+      {error && <Notice title="Stats didn't load">{error}</Notice>}
+      {!data && !error && <p className="zine-note text-lg mt-6 text-zine-ink-muted">counting hangers...</p>}
+
+      {data && (
+        <>
+          <section aria-label="Summary" className="zine-receipt mt-5 px-4 pt-4">
+            <p className="text-center">
+              <span className="zine-display text-[64px] text-zine-tomato leading-none">{data.utilization_rate}%</span>
+              <span className="block text-[11px] font-bold uppercase mt-1">of your closet worn in {windowDays} days</span>
+            </p>
+            <div className="zine-dashed my-3" />
+            <ul className="space-y-1.5">
+              <ReceiptLine label="Pieces worn" value={`${data.worn_items_count} of ${data.total_items}`} />
+              <ReceiptLine label="Times worn (logged)" value={data.total_wears} />
+              <ReceiptLine label="Idle over 60 days" value={data.dormant_count} />
+            </ul>
+          </section>
+
+          <h2 className="zine-display text-3xl mt-8">Forgotten pieces</h2>
+          {data.dormant_items?.length ? (
+            <ul className="mt-2 space-y-3">
+              {data.dormant_items.map((it) => (
+                <li key={it.id} className="zine-card p-2.5">
+                  <Link href={`/wardrobe/item/${it.id}`} className="flex items-center gap-3 min-h-[44px]">
+                    <span className="w-12 h-12 shrink-0 flex items-center justify-center">
+                      <Cutout item={asPiece(it)} maxHeight={48} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block zine-note text-[17px] truncate">{displayName(it)}</span>
+                      <span className="block text-[10px] font-bold uppercase text-zine-tomato-text">
+                        {it.wear_count === 0 ? "never worn yet" : `last worn ${day(it.last_worn_at)}`}
+                      </span>
+                    </span>
+                  </Link>
+                  {it.styling_prompt && <p className="zine-note text-[15px] mt-1.5 border-t border-dashed border-zine-ink/50 pt-1.5">“{it.styling_prompt}”</p>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="zine-note text-lg mt-2">nothing forgotten. everything is in rotation.</p>
+          )}
+
+          <div className="zine-tabs mt-8" role="group" aria-label="Ranking">
+            <button type="button" className="zine-tab" aria-pressed={ranking === "most"} onClick={() => setRanking("most")}>
+              Most worn
+            </button>
+            <button type="button" className="zine-tab" aria-pressed={ranking === "least"} onClick={() => setRanking("least")}>
+              Least worn
+            </button>
+          </div>
+          <ol>
+            {ranked.slice(0, 7).map((it) => (
+              <PieceRow key={it.id} item={it} right={`${it.wear_count}× · ${day(it.last_worn_at)}`} />
+            ))}
+          </ol>
+
+          <h2 className="zine-display text-3xl mt-8">The mix</h2>
+          <table className="w-full mt-2 text-xs">
+            <caption className="sr-only">Pieces per category</caption>
+            <tbody>
+              {(data.category_distribution || []).map((c) => (
+                <tr key={c.category} className="zine-row">
+                  <th scope="row" className="text-left font-bold uppercase py-2 w-24">
+                    {CATEGORY_LABEL[c.category] || c.category}
+                  </th>
+                  <td className="py-2">
+                    <span className="block h-3 bg-zine-ink" style={{ width: `${Math.max(2, c.percentage)}%` }} aria-hidden="true" />
+                  </td>
+                  <td className="py-2 pl-2 text-right whitespace-nowrap w-20">
+                    {c.count} · {c.percentage}%
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <ul className="flex flex-wrap gap-2 mt-4" aria-label="Top colors">
+            {(data.color_distribution || []).slice(0, 8).map((c) => (
+              <li key={c.color} className="flex items-center gap-1.5 border-2 border-zine-ink bg-zine-card px-2 py-1 text-xs">
+                <span className="w-3 h-3 border border-zine-ink" style={{ background: COLOR_HEX[c.color] || "transparent" }} aria-hidden="true" />
+                {c.color} <b>{c.percentage}%</b>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+export default function AnalyticsPage() {
+  const { user } = useAuth();
+  return (
+    <ZineShell title="Closet stats" authWhat="your closet stats">
+      {user && <Stats />}
+    </ZineShell>
+  );
+}

@@ -59,8 +59,13 @@ class Item(db.Model):
 
     @property
     def image_url(self) -> Optional[str]:
+        """Signed, expiring link to the cut-out (or the raw photo). The media
+        endpoint refuses unsigned links, so analytics and capsules need this."""
         key = self.processed_image_key or self.raw_image_key
-        return f"/api/items/media/{key}" if key else None
+        if not key:
+            return None
+        from app.services.s3_service import storage_service  # avoid an import cycle
+        return storage_service.generate_signed_url(key)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
