@@ -7,7 +7,7 @@ from app.models.base import db
 from app.core.middleware import register_error_handlers
 from app.services.s3_service import storage_service
 from app.services.cache import cache
-from app.cv.backend import status as cv_status, warm_up as cv_warm_up
+from app.cv.backend import status as cv_status, start_background_load as cv_start_background_load
 
 def _add_missing_columns(conn, logger):
     """
@@ -82,6 +82,7 @@ def create_app(config_class=Config):
     from app.api.outfits import outfits_bp
     from app.api.weather import weather_bp
     from app.api.analytics import analytics_bp
+    from app.api.capture import capture_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(users_bp)
@@ -89,6 +90,7 @@ def create_app(config_class=Config):
     app.register_blueprint(outfits_bp)
     app.register_blueprint(weather_bp)
     app.register_blueprint(analytics_bp)
+    app.register_blueprint(capture_bp)
 
     # 4. System Health Check Endpoint
     @app.route("/api/health", methods=["GET"])
@@ -151,11 +153,11 @@ def create_app(config_class=Config):
             for migrated_user in migrated_users:
                 recompute_preference_vector(migrated_user)
 
-    # 6. Without Celery, uploads run in this process's thread pool: load the CV
-    # models now in the background so the first upload doesn't wait for them.
-    if app.config.get("CV_WARM_UP") and not app.config.get("TESTING") and not app.config.get("USE_CELERY"):
-        import threading
-        threading.Thread(target=cv_warm_up, args=(app.config,), name="cv-warm-up", daemon=True).start()
+    # 6. Load the CV models now, in the background: without Celery, uploads run
+    # in this process's thread pool; with Celery, this process still needs
+    # OpenFashionCLIP for the guided-capture type check (/api/capture/check).
+    if app.config.get("CV_WARM_UP") and not app.config.get("TESTING"):
+        cv_start_background_load(app.config)
 
     return app
 

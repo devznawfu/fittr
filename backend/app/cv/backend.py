@@ -103,5 +103,42 @@ def warm_up(config) -> None:
         pass
 
 
+_loader: Optional[threading.Thread] = None
+_loader_lock = threading.Lock()
+
+
+def start_background_load(config) -> None:
+    """Load the models on a background thread, once per process (no-op when
+    they are loaded, loading, or the stand-in is configured)."""
+    global _loader
+    if configured_mode(config) == HEURISTIC or _state.loaded:
+        return
+    with _loader_lock:
+        if _loader is not None and _loader.is_alive():
+            return
+        _loader = threading.Thread(target=warm_up, args=(config,), name="cv-warm-up", daemon=True)
+        _loader.start()
+
+
+def ready_models(config):
+    """For request threads (/api/capture/check): the loaded models, or None
+    when they aren't ready. Never blocks on a load; starts one if none ran."""
+    if configured_mode(config) == HEURISTIC:
+        return None
+    if _state.loaded:
+        return _state.models
+    start_background_load(config)
+    return None
+
+
+def is_loading(config) -> bool:
+    return configured_mode(config) != HEURISTIC and not _state.loaded
+
+
 def _reset_for_tests(models=None, error=None, loaded=False) -> None:
     _state.models, _state.error, _state.loaded = models, error, loaded
+
+
+def _join_loader_for_tests(timeout: float = 5) -> None:
+    if _loader is not None:
+        _loader.join(timeout)

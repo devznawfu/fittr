@@ -75,6 +75,38 @@ def test_a_bad_photo_is_flagged_not_trusted(models, analysed):
     assert models.classify(analysed["shorts"][1]).needs_review
 
 
+def _camera_frame(name):
+    """The photo as the capture camera sends it: 224 px long side, JPEG q70."""
+    import io
+    from PIL import Image
+    with Image.open(PHOTOS / f"{name}.jpg") as img:
+        img = img.convert("RGB")
+        img.thumbnail((224, 224))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=70)
+    buf.seek(0)
+    return Image.open(buf).convert("RGB")
+
+
+@pytest.mark.parametrize("name, capture_type", [("jeans", "pants"), ("sneakers", "shoes"), ("boots", "shoes")])
+def test_capture_check_recognises_the_type(models, name, capture_type):
+    from app.cv.capture import decide_match
+    result = decide_match(models.capture_probabilities(_camera_frame(name)), capture_type)
+    assert result["match"], result
+
+
+def test_capture_check_rejects_the_wrong_type(models):
+    from app.cv.capture import decide_match
+    result = decide_match(models.capture_probabilities(_camera_frame("sneakers")), "jacket")
+    assert not result["match"] and result["top_label"] == "shoes"
+
+
+def test_capture_family_keeps_a_guided_choice(models, analysed):
+    from app.cv.capture import CAPTURE_TYPES
+    result = models.classify(analysed["sneakers"][1], hint="footwear", subcategories=CAPTURE_TYPES["socks"].family)
+    assert (result.category, result.subcategory) == ("footwear", "socks")
+
+
 def test_hint_keeps_the_category(models, analysed):
     result = models.classify(analysed["shorts"][1], hint="lowerwear")
     assert result.category == "lowerwear"

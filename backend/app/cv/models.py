@@ -12,6 +12,7 @@ from typing import Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
+from app.cv.capture import CAPTURE_PROMPTS
 from app.cv.classify import LABELS, PROMPT_TEMPLATES, STYLES, Classification, select_label, softmax, top_styles
 
 logger = logging.getLogger("fittr.cv.models")
@@ -64,6 +65,8 @@ class FashionModels:
 
         self._label_features = self._text_features([label.text for label in LABELS], PROMPT_TEMPLATES)
         self._style_features = self._text_features(list(STYLES.values()), ("a photo of {}",))
+        # Guided capture check 6: the section 10.1 prompts, used as written.
+        self._capture_features = self._text_features(list(CAPTURE_PROMPTS), ("{}",))
         logger.info(f"CV models loaded on {self.device}: {SAM2_REPO} + OpenFashionCLIP ({CLIP_ARCH})")
 
     def _text_features(self, texts: Sequence[str], templates: Sequence[str]) -> np.ndarray:
@@ -100,10 +103,16 @@ class FashionModels:
             feats = self._clip.encode_image(pixels).float()[0]
             return (feats / feats.norm()).cpu().numpy()
 
-    def classify(self, embedding: np.ndarray, hint: Optional[str] = None) -> Classification:
-        result = select_label(softmax(self._label_features @ embedding), hint)
+    def classify(self, embedding: np.ndarray, hint: Optional[str] = None,
+                 subcategories: Optional[Sequence[str]] = None) -> Classification:
+        result = select_label(softmax(self._label_features @ embedding), hint, subcategories)
         result.style_tags = top_styles(softmax(self._style_features @ embedding))
         return result
+
+    def capture_probabilities(self, image: Image.Image) -> np.ndarray:
+        """Check 6: probability per capture type (CAPTURE_TYPES order) for a
+        whole camera frame. One forward pass, no segmentation (< 500 ms)."""
+        return softmax(self._capture_features @ self.embed(image))
 
 
 def download_weights(model_dir: Path, log=print) -> None:

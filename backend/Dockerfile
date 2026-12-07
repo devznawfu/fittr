@@ -22,5 +22,8 @@ COPY . .
 
 EXPOSE 5000
 
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--threads", "4", "run:app"]
+# One process, 8 threads: the API keeps OpenFashionCLIP loaded for the guided
+# capture check (/api/capture/check), and every extra worker process would load
+# its own copy (~750 MB). The handlers are I/O-bound, so threads are enough.
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "8", "run:app"]
 
