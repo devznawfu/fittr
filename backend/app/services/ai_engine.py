@@ -25,6 +25,9 @@ from app.services.vectors import cosine, embedding_space
 
 # Color Theory definitions
 NEUTRAL_COLORS = {"black", "white", "gray", "grey", "beige", "cream", "navy", "brown", "tan", "denim", "khaki", "charcoal"}
+# No hue at all: these can sit in a tonal family or balance an outfit, but never
+# in a hue relation (a black/white pair is not "complementary"). Known problem #18.
+ACHROMATIC_COLORS = {"black", "white", "gray", "grey", "charcoal"}
 ACCENT_COLORS = {"terracotta", "clay", "sage", "olive", "rust", "burgundy", "mustard", "emerald", "forest green", "coral"}
 
 COMPLEMENTARY_PAIRS = {
@@ -130,8 +133,9 @@ def color_harmony_with_rule(colors: Sequence[str]) -> Tuple[float, str]:
     for i in range(len(clean)):
         for j in range(i + 1, len(clean)):
             if (clean[i], clean[j]) in COMPLEMENTARY_PAIRS:
-                score += 0.35
-                rule = rule or "complementary"
+                score += 0.35  # the score is unchanged; only the label is held back
+                if not {clean[i], clean[j]} & ACHROMATIC_COLORS:
+                    rule = rule or "complementary"
 
     non_neutrals = [c for c in clean if c not in NEUTRAL_COLORS]
     if len(non_neutrals) <= 1:
