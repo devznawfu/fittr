@@ -256,8 +256,8 @@ Data mapping is **a specification linking source fields to target fields, writte
 
 | Source (worker output) | Target field | Rule | Type |
 |---|---|---|---|
-| SAM2 mask + raw image | `processed_image_key` | Box prompt from the plain-background estimate; keep the mask with the best predicted IoU; clean it (close gaps, fill enclosed holes, drop specks); apply, crop, save a transparent PNG to `processed/<user>/<item>.png`. A mask under 5% or over 98% of the photo is unreliable: use the plain-background mask and set `needs_review` | structural |
-| Dominant RGB (k-means, k = 3, on masked pixels) | `color` / `secondary_color` | Biggest / second-biggest cluster → nearest named color in the fashion palette (lookup) | value |
+| SAM2 mask + raw image | `processed_image_key` | Box prompt from the plain-background estimate; keep the mask with the best predicted IoU; clean it (close gaps, fill enclosed holes, drop specks); apply, crop, save a transparent PNG to `processed/<user>/<item>.png`. A mask under 5% or over 98% of the photo, or one covering more than 60% of the photo's outer 2% edge band (it swallowed the background), is unreliable: use the plain-background mask and set `needs_review` | structural |
+| Dominant RGB (k-means, k = 3, on masked pixels) | `color` / `secondary_color` | Biggest / second-biggest cluster → nearest named color in the fashion palette by CIELAB distance (lookup). A near-neutral (Lab chroma < 10) may only be named black, gray, white or cream | value |
 | OpenFashionCLIP zero-shot label | `category`, `subcategory` | About 25 labels (`app/cv/classify.py`) → the category with the most probability mass, and the best label inside it. A category hint from the upload (or `capture_type`) fixes the category and limits the subcategory to it | value |
 | OpenFashionCLIP confidence (probability mass of the chosen category) | `needs_review` | `true` if confidence < 0.55 | value |
 | OpenFashionCLIP zero-shot vs the onboarding styles | `style_tags` | Top 2 of minimalist, casual, smart-casual, streetwear, classic, vintage | value |
