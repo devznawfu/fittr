@@ -106,7 +106,8 @@ These were decided by the team. Treat them as fixed unless the team agrees to ch
    - **Textures (CSS or inline SVG only, no image files):** paper grain (SVG `feTurbulence` overlay with `pointer-events: none`), halftone dots, checkerboard strip, masking tape, film sprockets (camera), receipts (processing, score breakdown) and rubber stamps. Settings has a "calm mode" toggle that turns grain and tilt down.
    - **Outfit display:** always a vertical head-to-toe stack (accessory/cap → top → bottom → shoes, plus outerwear when present). It follows `outfit_items.slot`, and each piece is the item's real `processed_image_key` cut-out.
    - **Rules kept from before:** 4.5:1 text contrast, touch targets at least 44px, and color is never the only signal.
-   - Tokens live in `frontend/tailwind.config.js`. Screen designs: the "fittr: 3 design directions" canvas, page "Thrift Zine · full suite" (12 mobile screens; ask Johnfranz for access).
+   - **Built in Phase 4c.** Every page sits in `components/zine/ZineShell.js` (paper, grain, checker strip, bottom nav TODAY · CLOSET · + SNAP · MIX · YOU). The outfit board is `components/zine/OutfitStack.js`; the score receipt and stamps are `components/zine/Stamps.js`; pure display helpers are `lib/zine.js` (`npm test`). °F, calm mode and capture buzz are browser display preferences (`lib/prefs.js`, localStorage); the API and the engine always work in °C. Where the canvas tilts a stamp more than 3°, the 3° rule wins.
+   - Tokens live in `frontend/tailwind.config.js` (the earthy tokens are gone). Screen designs: the "fittr: 3 design directions" canvas, page "Thrift Zine · full suite" (12 mobile screens; ask Johnfranz for access).
 
 ---
 
@@ -204,7 +205,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 | Method | Path | Contract |
 |---|---|---|
 | POST | `/generate` | `{occasion?, lat?, lon?}` → `201` `{outfit: {id, items[], score, metrics, weather_context}}`. The server fetches the weather itself through the weather service, so the client cannot send fake weather (a `weather` field in the body is ignored). Location: `lat`/`lon` if given, else the saved city, else `400 LOCATION_REQUIRED`; weather down with nothing cached → `502` |
-| GET | `/<id>` | outfit with resolved item cards |
+| GET | `/<id>` | outfit with resolved item cards and its score breakdown `metrics` (also in `/history` and `/favorites`; `null` on outfits from before Phase 4c) |
 | POST | `/<id>/feedback` | `{action: "accept" \| "reject" \| "worn"}` → append to `outfit_feedback` and enqueue the async preference-vector update. **Idempotent per (outfit, action)**: a retried request must not double-count `wear_count` (a repeat returns `200` with `duplicate: true` and changes nothing) |
 | GET / POST | `/favorites` | list / toggle |
 | GET | `/history` | last 50 outfits |
