@@ -1,7 +1,7 @@
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import Cutout from "./Cutout";
-import { displayName, flatLay, headToToe, slotOf } from "../../lib/zine";
+import { displayName, drawAsPair, flatLay, headToToe, slotOf } from "../../lib/zine";
 
 // Where each piece of a two-piece torso row sits: the jacket lies behind and
 // to the left, the top in front and to the right, like a styled flat-lay.
@@ -13,6 +13,28 @@ const ROLE_STYLE = {
 };
 const ROLE_WIDTH = { under: "max-w-[54%]", over: "max-w-[46%]", solo: "max-w-[58%]" };
 
+
+/**
+ * Footwear: a single shoe or sock (the guided camera asks for one shoe, side
+ * view) is drawn twice, the second one behind, up and to the right and a
+ * little darker, so every outfit ends in a pair. A pair photo is drawn as is.
+ */
+function Footwear({ item, height }) {
+  const [aspect, setAspect] = useState(null);
+  if (!drawAsPair(item, aspect)) {
+    return <Cutout item={item} label="" maxHeight={height} className="max-w-[58%] h-full" onAspect={setAspect} />;
+  }
+  return (
+    <span className="relative h-full" style={{ width: "62%" }}>
+      <span className="absolute right-0 top-0 h-[82%] w-[80%] flex justify-end items-start" style={{ filter: "brightness(0.82)" }}>
+        <Cutout item={item} label="" className="max-h-full" />
+      </span>
+      <span className="absolute left-0 bottom-0 h-[82%] w-[80%] flex justify-start items-end">
+        <Cutout item={item} label="" className="max-h-full" />
+      </span>
+    </span>
+  );
+}
 
 function Caption({ item, number, side, link }) {
   const worn = item.wear_count || 0;
@@ -73,7 +95,11 @@ export default function OutfitStack({ items, scale = 1, overlay = null, linkPiec
                     style={ROLE_STYLE[role]}
                     aria-hidden="true"
                   >
-                    <Cutout item={item} label="" maxHeight={row.height} className={`${ROLE_WIDTH[role]} h-full`} />
+                    {row.kind === "footwear" ? (
+                      <Footwear item={item} height={row.height} />
+                    ) : (
+                      <Cutout item={item} label="" maxHeight={row.height} className={`${ROLE_WIDTH[role]} h-full`} />
+                    )}
                   </span>
                   <Caption item={item} number={number} side={side} link={linkPieces} />
                 </React.Fragment>
