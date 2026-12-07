@@ -295,11 +295,13 @@ const DEFAULT_NAMES = new Set([
 // tags are confirmed (same rule as the API, app/cv/naming.py).
 const trustedColor = (item) => (item?.needs_review ? null : item?.color);
 
-/** "navy cap" for an unnamed piece, else the name the user gave it. */
+/** "Navy cap" for an unnamed piece (same form as the API's automatic
+ * names), else the name the user gave it. */
 export function displayName(item) {
   const name = (item?.name || "").trim();
   if (!DEFAULT_NAMES.has(name.toLowerCase())) return name;
-  return [trustedColor(item), item?.subcategory || (CATEGORY_LABEL[item?.category] || "piece").toLowerCase()]
+  const text = [trustedColor(item), (item?.subcategory || CATEGORY_LABEL[item?.category] || "piece").toLowerCase()]
     .filter(Boolean)
     .join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
