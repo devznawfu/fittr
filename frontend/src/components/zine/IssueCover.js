@@ -6,15 +6,11 @@ import { play } from "../../lib/sound";
 import { useTemp } from "../../lib/prefs";
 import { issueDate, issueLabel, issueNumber, scorePercent, statusStamp } from "../../lib/zine";
 
-// How long each Shuffle transition runs (ms), so the old cover is removed by
-// a timer and never depends on an animationend event (reduced motion has none).
-const FX_MS = { turn: 700, print: 900, paste: 0, calm: 220, none: 0 };
-
-/** When the seal lands (ms after the new issue appears), for CSS and sound. */
-function stampDelay(mode, pieces) {
-  if (mode === "paste") return 140 * pieces + 300;
-  return Math.max(0, (FX_MS[mode] || 0) - 140);
-}
+// How long each transition runs (ms), so the old cover is removed by a timer
+// and never depends on an animationend event (reduced motion has none).
+const FX_MS = { turn: 700, calm: 220, none: 0 };
+// The seal lands just as the old page has turned away.
+const STAMP_AT = FX_MS.turn - 140;
 
 /** The weather as a cover line, e.g. "27° & clear" / "no rain today". */
 function coverWeather(weather, temp) {
@@ -26,7 +22,7 @@ function coverWeather(weather, temp) {
   };
 }
 
-function Cover({ outfit, weather, edition, fx, stampAt = null }) {
+function Cover({ outfit, weather, edition, fx, stamp = false }) {
   const temp = useTemp();
   const logged = outfit.status && outfit.status !== "generated";
   const score = scorePercent(outfit.score);
@@ -67,10 +63,7 @@ function Cover({ outfit, weather, edition, fx, stampAt = null }) {
           <span className="zine-barcode w-[74px] h-[22px]" />
           <span className="text-[8px] font-bold tracking-[0.2em]">{String(issueNumber(day)).padStart(6, "0")}</span>
         </span>
-        <span
-          className={stampAt === null ? "" : "fx-stamp"}
-          style={stampAt === null ? undefined : { "--stamp-delay": `${stampAt}ms` }}
-        >
+        <span className={stamp ? "fx-stamp" : ""} style={stamp ? { "--stamp-delay": `${STAMP_AT}ms` } : undefined}>
           <Seal
             big={logged ? statusStamp(outfit.status).text : score ?? "—"}
             caption={logged ? "logged" : "match"}
@@ -84,56 +77,45 @@ function Cover({ outfit, weather, edition, fx, stampAt = null }) {
 
 /**
  * TODAY's signature moment (Phase 6): the day's outfit as the cover look of
- * a zine issue. When the outfit changes (Shuffle), the new issue arrives with
- * the transition picked on YOU: "turn" (the old cover turns away like a page),
- * "print" (the new cover feeds out of a copier under a light bar) or "paste"
- * (the pieces are pasted onto the cover one by one). Calm mode and reduced
- * motion replace all three with a short fade.
+ * a zine issue. When the outfit changes (Next issue), the old cover turns
+ * away like a page to show the new one underneath, and the score seal stamps
+ * down (team pick 2026-12-07, over a print run and a paste-up). Calm mode
+ * uses a short fade instead; reduced motion, no animation.
  */
 export default function IssueCover({ outfit, weather, edition = 0 }) {
-  const { level, fx } = useMotion();
+  const { level } = useMotion();
   // The transition is decided while rendering (not in an effect), so the new
   // issue's first paint already carries its animation: no one-frame flash.
   const [stage, setStage] = useState({ outfit, leaving: null, mode: null, run: 0 });
   if (outfit && stage.outfit && outfit.id !== stage.outfit.id) {
-    const mode = level === "full" ? fx : level;
-    setStage({
-      outfit,
-      leaving: mode === "turn" || mode === "print" ? stage.outfit : null,
-      mode,
-      run: stage.run + 1,
-    });
+    const mode = level === "full" ? "turn" : level;
+    setStage({ outfit, leaving: mode === "turn" ? stage.outfit : null, mode, run: stage.run + 1 });
   } else if (outfit !== stage.outfit && (!stage.outfit || outfit?.id === stage.outfit?.id)) {
     setStage((s) => ({ ...s, outfit })); // first outfit, or the same one updated
   }
 
   const { mode, run, leaving } = stage;
-  const pieces = (outfit?.items || []).length;
   useEffect(() => {
     if (!run || !mode) return undefined;
-    if (mode === "turn") play("flick");
-    if (mode === "print") play("print", 8);
-    const stampAt = stampDelay(mode, pieces);
-    const stamp = level === "full" ? setTimeout(() => play("thud"), stampAt) : null;
+    const full = mode === "turn";
+    if (full) play("flick");
+    const stamp = full ? setTimeout(() => play("thud"), STAMP_AT) : null;
     const done = setTimeout(
       () => setStage((s) => (s.run === run ? { ...s, leaving: null, mode: null } : s)),
-      Math.max(FX_MS[mode] || 0, stampAt + 300)
+      full ? STAMP_AT + 300 : FX_MS[mode] || 0
     );
     return () => {
       clearTimeout(done);
       if (stamp) clearTimeout(stamp);
     };
-    // Runs once per transition; level and piece count are read at that moment.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run]);
+  }, [run, mode]);
 
   if (!outfit) return null;
-  const behind = leaving && mode === "print"; // the copier feeds over the old page
   return (
     <div className="zine-cover-stage relative mt-3">
       {leaving && (
-        <div className={`absolute inset-0 pointer-events-none ${behind ? "z-0" : "z-40"}`} aria-hidden="true">
-          <Cover outfit={leaving} weather={weather} edition={Math.max(0, edition - 1)} fx={behind ? "" : "turn-out"} />
+        <div className="absolute inset-0 z-40 pointer-events-none" aria-hidden="true">
+          <Cover outfit={leaving} weather={weather} edition={Math.max(0, edition - 1)} fx="turn-out" />
         </div>
       )}
       <div className="relative z-10">
@@ -142,8 +124,8 @@ export default function IssueCover({ outfit, weather, edition = 0 }) {
           outfit={outfit}
           weather={weather}
           edition={edition}
-          fx={mode ? `${mode}-in` : ""}
-          stampAt={mode && level === "full" ? stampDelay(mode, pieces) : null}
+          fx={mode === "calm" ? "calm-in" : ""}
+          stamp={mode === "turn"}
         />
       </div>
     </div>

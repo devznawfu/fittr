@@ -30,9 +30,9 @@ function useReducedMotion() {
   return reduced;
 }
 
-/** { level, sound, fx } for the current browser and display preferences. */
+/** { level, sound } for the current browser and display preferences. */
 export function useMotion() {
   const prefs = usePrefs();
   const reduced = useReducedMotion();
-  return { level: motionLevel(prefs, reduced), sound: soundOn(prefs), fx: prefs.issueFx || "turn" };
+  return { level: motionLevel(prefs, reduced), sound: soundOn(prefs) };
 }
