@@ -67,6 +67,9 @@ class FashionModels:
         self._style_features = self._text_features(list(STYLES.values()), ("a photo of {}",))
         # Guided capture check 6: the section 10.1 prompts, used as written.
         self._capture_features = self._text_features(list(CAPTURE_PROMPTS), ("{}",))
+        # One throwaway image pass at load: the first real one would otherwise
+        # pay CUDA's kernel set-up (~0.7 s) and miss the capture check's 500 ms.
+        self.embed(Image.new("RGB", (224, 224), (200, 200, 200)))
         logger.info(f"CV models loaded on {self.device}: {SAM2_REPO} + OpenFashionCLIP ({CLIP_ARCH})")
 
     def _text_features(self, texts: Sequence[str], templates: Sequence[str]) -> np.ndarray:
