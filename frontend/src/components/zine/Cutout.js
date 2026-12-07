@@ -5,7 +5,7 @@ import React, { useState } from "react";
  * photo as a fallback. If neither loads, a dashed placeholder says so instead
  * of a broken image icon.
  */
-export default function Cutout({ item, maxHeight, maxWidth, className = "", label }) {
+export default function Cutout({ item, maxHeight, className = "", label }) {
   const sources = [item?.processed_image_url, item?.raw_image_url].filter(Boolean);
   const [index, setIndex] = useState(0);
   const src = sources[index];
@@ -28,7 +28,7 @@ export default function Cutout({ item, maxHeight, maxWidth, className = "", labe
       alt={label ?? item?.name ?? ""}
       loading="lazy"
       className={`object-contain max-w-full ${className}`}
-      style={maxHeight || maxWidth ? { maxHeight, maxWidth } : undefined}
+      style={maxHeight ? { maxHeight } : undefined}
       onError={() => setIndex((i) => i + 1)}
     />
   );
