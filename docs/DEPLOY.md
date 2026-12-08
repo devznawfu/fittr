@@ -70,6 +70,7 @@ memory, skip this step.
 | Command | Does |
 |---|---|
 | `fittr.sh status` | Is it up? Health of the API, the site and the models |
+| `fittr.sh preflight --email YOU@gmail.com` | Before a demo: every service, the demo account and a dry run of today's outfit (PASS / WARN / FAIL) |
 | `fittr.sh logs` | Last lines of the API, web and restart logs |
 | `fittr.sh restart` | Restart both parts (after changing settings) |
 | `fittr.sh update` | Pull the latest code from GitHub, rebuild, restart |

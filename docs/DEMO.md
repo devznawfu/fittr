@@ -45,9 +45,18 @@ continue on our local copy, it's the same code and the same API".
 
 ## 30 minutes before
 
-- [ ] Open https://fittr.dcism.org/api/health. You want `"status": "healthy"` and
-  `"cv": {"active": "sam2+openfashionclip"}`. If it says `heuristic`, the models
-  aren't running: say so in step 4 (see the table at the end).
+- [ ] **Run the preflight.** On the server:
+  `~/fittr/deploy/dcism/fittr.sh preflight --email DEMO@gmail.com`.
+  For Plan B, in `backend/` on the laptop: `flask --app run preflight --email DEMO@gmail.com --load-models`.
+  It checks the site, the database, photo storage, the queue, the AI models,
+  Google, the demo account, its city's live weather and a dry run of today's
+  outfit, one line each:
+  - `PASS`: fine.
+  - `WARN`: the demo works; know what to say (for example, `AI models ... stand-in
+    active` means new uploads are tagged by the stand-in: say so in step 4).
+  - `FAIL`: fix it, or use Plan B.
+
+  It ends with "Ready for the demo." when everything passes.
 - [ ] Sign in on the demo laptop. Open Today once: the weather and the reels load.
 - [ ] Check today's temperature in **Seoul** (or any city between 5 and 13 °C)
   on the YOU page's city search. You'll switch to it in step 3.
