@@ -91,6 +91,19 @@ def test_seeds_garments_and_a_real_history(app, photos):
     assert "5 garments" in result.output and "6 outfits" in result.output
 
 
+def test_waits_out_the_rate_limit_instead_of_failing(app, photos, monkeypatch):
+    """The per-user limit (RATELIMIT_DEFAULT) applies to the seed too: on a
+    429 it waits and retries, like a polite client, instead of stopping."""
+    import app.demo_seed as demo_seed
+    monkeypatch.setattr(demo_seed, "RETRY_SECONDS", 0.2)
+    app.config.update(RATELIMIT_IN_TESTS=True, RATELIMIT_DEFAULT="3/second")  # the 5 uploads in a row trip it
+    user = seeded_user()
+    result = run(app, "--email", "demo@fittr.dev", "--photos", str(photos), "--allow-standin")
+    assert result.exit_code == 0, result.output
+    assert "rate limit" in result.output
+    assert len(Outfit.query.filter_by(user_id=user.id).all()) == 6
+
+
 def test_refuses_to_seed_on_top_of_an_existing_closet(app, photos):
     user = seeded_user()
     make_item(user, "upperwear")
