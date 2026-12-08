@@ -1,12 +1,20 @@
 import React from "react";
 import LookStack from "../LookStack";
 import { Seal } from "../../zine/Stamps";
+import { LOOK, REELS, SCENES, SPIN, reelPos } from "../../../lib/walkthrough";
 
-// Today, laid out like the real cover (components/zine/IssueCover.js):
-// masthead and issue, the weather as the cover line, the look as reels that
-// spin and stop head to toe, then barcode and the score seal. No date: the
-// page is prerendered, and a build-time date would be wrong by tomorrow.
-export default function TodayScene({ p }) {
+// Today, laid out like the real cover (components/zine/IssueCover.js), with
+// the draw: New outfit is tapped, every reel spins through the closet and
+// they stop head to toe on the look (the pay line marks the middle), then
+// the seal lands. No date: the page is prerendered, so it would go stale.
+const MS = SCENES.find((s) => s.id === "today").to - SCENES.find((s) => s.id === "today").from;
+
+export default function TodayScene({ p, calm = false }) {
+  const t = p * MS;
+  const pos = Object.fromEntries(
+    LOOK.map((piece, i) => [piece.slot, reelPos(t, i, LOOK.length, REELS[piece.slot].length, calm)])
+  );
+  const pressed = t >= SPIN.at - 250 && t < SPIN.at + 120;
   return (
     <div className="wt-paper absolute inset-0 flex flex-col px-3 pt-2.5 pb-3">
       <header className="flex items-end justify-between gap-2 border-b-2 border-zine-ink pb-1">
@@ -23,16 +31,13 @@ export default function TodayScene({ p }) {
         <p className="zine-display text-[26px] leading-[0.9]">28°C &amp; clear</p>
         <p className="zine-note text-[14px] leading-tight mt-0.5">no rain on the forecast</p>
       </div>
-      <div className="relative flex-1 min-h-0 my-1">
-        <LookStack spin={p >= 0.08} />
+      <div className="zine-payline relative flex-1 min-h-0 my-1.5 py-2">
+        <LookStack pos={pos} />
       </div>
-      <footer className="flex items-end justify-between">
-        <span className="flex flex-col items-start gap-0.5" aria-hidden="true">
-          <span className="zine-barcode w-[64px] h-[20px]" />
-          <span className="text-[8px] font-bold tracking-[0.2em]">000001</span>
-        </span>
-        <span className={p >= 0.6 ? "fx-stamp" : "invisible"}>
-          <Seal big="91" caption="match" size={62} />
+      <footer className="flex items-center justify-between gap-2">
+        <span className={`zine-btn zine-btn-primary text-[13px] px-3 ${pressed ? "wt-pressed" : ""}`}>New outfit</span>
+        <span className={p >= 0.34 ? "fx-stamp" : "invisible"}>
+          <Seal big="91" caption="match" size={58} />
         </span>
       </footer>
     </div>

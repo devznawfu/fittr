@@ -33,7 +33,7 @@ function StillStrip() {
 }
 
 export default function Walkthrough({ clock, frameRef }) {
-  const { t, scene, playing, setPlaying, still } = clock;
+  const { t, scene, playing, setPlaying, still, calm } = clock;
   if (still) return <StillStrip />;
   const View = VIEW[scene.id];
   const number = SCENES.indexOf(scene) + 1;
@@ -43,7 +43,7 @@ export default function Walkthrough({ clock, frameRef }) {
       <span className="wt-backdrop hidden lg:block" aria-hidden="true" />
       <div className="wt-phone relative">
         <div className="wt-screen relative overflow-hidden">
-          <View key={scene.id} p={progressIn(t)} />
+          <View key={scene.id} p={progressIn(t)} calm={calm} />
         </div>
       </div>
       <figcaption className="mt-3 flex items-start gap-3">

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  COVER_LINES, LOOK, LOOP_MS, REEL_EXTRAS, SCENES, progressIn, sceneAt, stage, startOf, wrap,
+  COVER_LINES, LOOK, LOOP_MS, REELS, SCENES, progressIn, reelPos, sceneAt, snapState, stage, startOf, wrap,
 } from "../src/lib/walkthrough.js";
 
 test("four scenes in order fill the loop with no gaps", () => {
@@ -45,7 +45,8 @@ test("the look is head to toe and every reel ends on its piece", () => {
   assert.deepEqual(LOOK.map((p) => p.slot), ["cap", "top", "bottom", "shoes"]);
   LOOK.forEach((p) => {
     assert.match(p.src, /^\/landing\/.+\.webp$/);
-    assert.ok(REEL_EXTRAS[p.slot].length >= 1);
+    assert.equal(REELS[p.slot][0], p.src, "a reel's first piece is the look's");
+    assert.ok(REELS[p.slot].length >= 2, "a reel has other pieces to spin past");
   });
 });
 
@@ -54,4 +55,45 @@ test("the look fills its area and never overflows it, at any screen height", () 
   assert.ok(total > 0.9 && total <= 1, `shares add up to ${total}`);
   LOOK.forEach((p) => assert.ok(p.tuck >= 0, "a tuck pulls a piece up under the one above"));
   assert.equal(LOOK[0].tuck, 0);
+});
+
+test("the camera: checks pass in order, the hint follows, then the hold and the shot", () => {
+  const start = snapState(0);
+  assert.equal(start.passed, 0);
+  assert.match(start.hint, /dark/i);
+  assert.ok(start.zoom > 1, "it starts too close");
+  const mid = snapState(0.5);
+  assert.ok(mid.passed >= 4 && mid.passed < 6);
+  assert.equal(mid.zoom, 1);
+  const ready = snapState(0.7);
+  assert.equal(ready.passed, 6);
+  assert.match(ready.hint, /capturing/);
+  assert.ok(ready.hold > 0 && ready.hold < 1);
+  assert.equal(ready.shot, false);
+  const end = snapState(1);
+  assert.equal(end.hold, 1);
+  assert.equal(end.shot, true);
+  assert.equal(end.offset, 0);
+});
+
+test("the reels spin past other pieces and stop head to toe on the look", () => {
+  const n = LOOK.length;
+  for (let i = 0; i < n; i += 1) {
+    const len = REELS[LOOK[i].slot].length;
+    const before = reelPos(0, i, n, len);
+    const after = reelPos(5000, i, n, len);
+    assert.notEqual(((before % len) + len) % len, 0, "it starts on another piece");
+    assert.equal(((after % len) + len) % len, 0, "it stops on the look's piece");
+    assert.ok(after - before >= len, "it runs past at least one full turn");
+  }
+  const stopped = (i) => {
+    const len = REELS[LOOK[i].slot].length;
+    const end = reelPos(5000, i, n, len);
+    for (let t = 0; t <= 5000; t += 20) if (reelPos(t, i, n, len) === end) return t;
+    return Infinity;
+  };
+  for (let i = 1; i < n; i += 1) assert.ok(stopped(i) > stopped(i - 1), "row by row, head to toe");
+  assert.ok(stopped(n - 1) - stopped(0) <= 900, "the spin stays short");
+  const calmLast = (() => { const len = REELS[LOOK[n - 1].slot].length; const end = reelPos(5000, n - 1, n, len, true); for (let t = 0; t <= 5000; t += 20) if (reelPos(t, n - 1, n, len, true) === end) return t; return Infinity; })();
+  assert.ok(calmLast < stopped(n - 1), "calm mode spins shorter");
 });

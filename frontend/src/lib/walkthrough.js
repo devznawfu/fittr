@@ -11,7 +11,7 @@ export const SCENES = [
   { id: "tag", from: 4000, to: 8000, line: "snap", title: "Cut out and tagged",
     caption: "The AI cuts it out and tags it: what it is, its color, its style." },
   { id: "today", from: 8000, to: 13000, line: "today", title: "Today",
-    caption: "Every morning it dresses you from your own clothes, for today's weather." },
+    caption: "Tap New outfit: the reels spin through your own clothes and stop on a look for today's weather." },
   { id: "wear", from: 13000, to: 16000, line: "learn", title: "Wear it",
     caption: "Wear what you like. It learns your taste." },
 ];
@@ -34,12 +34,13 @@ export const LOOK = [
   { slot: "shoes", src: img("black-canvas"), share: 0.12, tuck: 8 },
 ];
 
-// What each reel spins past before it stops on the look's piece.
-export const REEL_EXTRAS = {
-  cap: [img("black-cap")],
-  top: [img("black-polo"), img("cream-graphic-tee")],
-  bottom: [img("black-jeans")],
-  shoes: [img("green-sneakers")],
+// Each reel: the look's piece first, then the other pieces it spins past
+// (the demo closet, all real cut-outs).
+export const REELS = {
+  cap: [img("navy-cap"), img("black-cap")],
+  top: [img("navy-tee"), img("black-polo"), img("cream-graphic-tee")],
+  bottom: [img("light-jeans"), img("black-jeans")],
+  shoes: [img("black-canvas"), img("green-sneakers")],
 };
 
 // The navy tee's real tags (printed by backend/scripts/landing_assets.py).
@@ -70,3 +71,55 @@ export function startOf(sceneId) {
 export function stage(p, marks) {
   return marks.filter((m) => p >= m).length;
 }
+
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const easeOut = (x) => 1 - (1 - x) ** 3;
+
+// Scene 1, the guided camera (CLAUDE.md 10.2): the six checks pass in order
+// and the hint is always the first failing check's real text
+// (lib/capture/checks.js firstHint). It starts too close and off-centre, so
+// "move back" and "line it up" are what it asks; once all six are green it
+// holds for 0.8 s (0.2 of the scene) and shoots.
+const SNAP_MARKS = [0.12, 0.24, 0.34, 0.44, 0.54, 0.62];
+const SNAP_HINTS = [
+  "Too dark: find more light",
+  "Hold the phone still",
+  "Use a background that contrasts with it",
+  "Move back: part of it is cut off",
+  "Line it up with the outline",
+  "Checking the type...",
+  "Hold it... capturing",
+];
+
+/** p (0..1 through scene 1) -> {passed, hint, zoom, offset, shake, hold, shot}. */
+export function snapState(p) {
+  const passed = stage(p, SNAP_MARKS);
+  return {
+    passed,
+    hint: SNAP_HINTS[passed],
+    zoom: 1 + 0.18 * (1 - easeOut(clamp01((p - 0.34) / 0.1))), // too close, then back
+    offset: 0.06 * (1 - easeOut(clamp01((p - 0.44) / 0.1))), // off-centre, then lined up
+    shake: p < 0.24 ? Math.sin(p * 90) : 0, // the hand settles
+    hold: clamp01((p - 0.62) / 0.2),
+    shot: p >= 0.82,
+  };
+}
+
+// Scene 3, the draw: a tap on New outfit at 0.6 s, then every reel spins and
+// they stop head to toe, like Today's reels (lib/reels.js stopTimes: the
+// first at 480 ms, the last at 880 ms; calm mode 160 / 260 ms).
+const SPIN_AT = 600;
+
+/** Reel i's position (in pieces) t ms into scene 3; 0 mod len = the look's piece. */
+export function reelPos(t, i, n, len, calm = false) {
+  const [first, last] = calm ? [160, 260] : [480, 880];
+  const stopAt = SPIN_AT + first + (n > 1 ? (i * (last - first)) / (n - 1) : 0);
+  const from = 1; // yesterday's piece
+  const turns = calm ? 1 : 2;
+  const distance = turns * len + (len - from);
+  if (t <= SPIN_AT) return from;
+  if (t >= stopAt) return from + distance;
+  return from + distance * easeOut((t - SPIN_AT) / (stopAt - SPIN_AT));
+}
+
+export const SPIN = { at: SPIN_AT };

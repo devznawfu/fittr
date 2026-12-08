@@ -51,5 +51,5 @@ export function useWalkthrough(ref) {
     setPlaying(true);
   }, []);
 
-  return { t, scene: sceneAt(t), playing, setPlaying, jump, still };
+  return { t, scene: sceneAt(t), playing, setPlaying, jump, still, calm: level === "calm" };
 }

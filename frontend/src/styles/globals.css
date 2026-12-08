@@ -573,18 +573,15 @@ button.zine-row:active { background: rgba(232, 181, 58, 0.4); }
 }
 .wt-screen { height: 460px; }
 .wt-still { height: 460px; } /* as tall as the phone-size screen: the look clears the Wear this button */
-.wt-outline { transition: stroke-dasharray 300ms ease-out; }
 .wt-fade { transition: opacity 600ms ease-out; }
 .wt-line { opacity: 0; translate: 0 4px; transition: opacity 240ms ease-out, translate 240ms ease-out; }
 .wt-line.is-on { opacity: 1; translate: 0 0; }
-.wt-reel { transition: translate 560ms cubic-bezier(0.2, 0.85, 0.25, 1); }
 @keyframes wt-flash { from { opacity: 0.9; } to { opacity: 0; } }
 .wt-flash { animation: wt-flash 450ms ease-out both; }
 .zine .zine-btn.wt-pressed { transform: translate(2px, 2px); box-shadow: 2px 2px 0 0 #1C1A17 !important; }
 .wt-cover-line.is-on { background: rgba(232, 181, 58, 0.45); }
 /* Calm mode: the same walkthrough, motion turned down (like the reels on Today). */
-.zine-calm .wt-reel { transition-duration: 200ms; }
-.zine-calm .wt-outline, .zine-calm .wt-line { transition-duration: 120ms; }
+.zine-calm .wt-line { transition-duration: 120ms; }
 .zine-calm .wt-flash { animation: none; opacity: 0; }
 @media (min-width: 1024px) {
   .wt { width: 320px; rotate: calc(2deg * var(--zine-tilt)); }
