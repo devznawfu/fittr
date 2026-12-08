@@ -142,6 +142,90 @@ html, body {
   border-bottom: 2px solid #1C1A17;
 }
 
+/* The desk (ZineShell, every page but the landing): on a computer the phone
+   column is a sheet of paper on a cutting mat, with the page's name printed
+   big and faint down the left margin and a colophon down the right.
+   Decoration only, never tappable; phones never see it. */
+.zine-desk { --sheet: 28rem; }
+.zine-desk.is-wide { --sheet: 48rem; }
+.zine-desk-side,
+.zine-sheet-tape { display: none; }
+@media (min-width: 768px) {
+  .zine.zine-desk {
+    background-color: #E2D8C1;
+    background-image:
+      linear-gradient(rgba(28, 26, 23, 0.1) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(28, 26, 23, 0.1) 1px, transparent 1px),
+      linear-gradient(rgba(28, 26, 23, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(28, 26, 23, 0.05) 1px, transparent 1px);
+    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+    background-position: center top;
+    display: flow-root; /* holds the sheet's bottom margin, so the desk runs to the end */
+    overflow-x: clip; /* the sheet's tape never makes the page scroll sideways */
+  }
+  .zine .zine-sheet {
+    position: relative;
+    z-index: 1;
+    margin-top: 32px;
+    margin-bottom: 40px;
+    padding-bottom: 40px;
+    min-height: calc(100vh - 140px);
+    background-color: #EEE6D3;
+    border: 2px solid #1C1A17;
+    box-shadow: 6px 6px 0 0 #1C1A17 !important;
+  }
+  /* Clear the fixed bottom nav (64px) with room to spare. */
+  .zine .zine-sheet.has-nav { margin-bottom: 104px; min-height: calc(100vh - 200px); }
+  .zine-sheet-tape { display: block; top: -11px; }
+  .zine-sheet-tape.is-left { left: -20px; }
+  .zine-sheet-tape.is-right { right: -20px; transform: rotate(calc(3deg * var(--zine-tilt))); }
+}
+@media (min-width: 1024px) {
+  .zine-desk-side {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    z-index: 0;
+    width: calc((100vw - var(--sheet)) / 2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+  }
+  .zine-desk-side.is-left { left: 0; }
+  .zine-desk-side.is-right { right: 0; }
+  /* Reads bottom to top, like a zine's spine. Outline only, so it stays quiet. */
+  .zine-desk-word {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+    font-family: var(--font-anton), Impact, sans-serif;
+    text-transform: uppercase;
+    line-height: 1;
+    font-size: min(150px, calc((100vw - var(--sheet)) / 2 * 0.55));
+    color: transparent;
+    -webkit-text-stroke: 2px rgba(28, 26, 23, 0.2);
+  }
+  .zine-desk-note {
+    writing-mode: vertical-rl;
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: #5E574D;
+  }
+  .zine-desk-barcode {
+    width: 26px;
+    height: 120px;
+    background: repeating-linear-gradient(0deg, #1C1A17 0 2px, transparent 2px 4px, #1C1A17 4px 5px, transparent 5px 8px, #1C1A17 8px 11px, transparent 11px 13px, #1C1A17 13px 14px, transparent 14px 17px);
+    opacity: 0.55;
+  }
+}
+
 /* Masking tape. */
 .zine-tape {
   position: absolute;
