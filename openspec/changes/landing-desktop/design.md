@@ -26,8 +26,9 @@
 - Pause / play button on the phone (`aria-pressed`). Playback also pauses
   while the walkthrough is off screen (IntersectionObserver) or the tab is
   hidden. A cover-line click jumps to its scene and plays.
-- `prefers-reduced-motion`, or calm mode: no playback; the four scenes show
-  as a still strip of frames with their captions.
+- `prefers-reduced-motion`: no playback; the four scenes show as a still
+  strip of frames with their captions. Calm mode plays it, motion turned
+  down (no tilt, short reel spin, no flash), as calm does everywhere else.
 - No sound on the landing page. Captions are visible text in a `figure`;
   no live region (it would re-announce every 4 s).
 

@@ -7,7 +7,8 @@ import { SCENES, progressIn } from "../../lib/walkthrough";
 
 // The landing walkthrough (openspec/changes/landing-desktop). On wide
 // screens it plays inside a taped-on phone; on phones, in a plain panel.
-// Reduced motion or calm mode: the four scenes as a still strip.
+// Reduced motion: the four scenes as a still strip. Calm mode plays it with
+// short moves (globals.css, .zine-calm .wt-*).
 const VIEW = { snap: SnapScene, tag: TagScene, today: TodayScene, wear: WearScene };
 
 function StillStrip() {

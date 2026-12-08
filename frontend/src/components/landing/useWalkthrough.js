@@ -4,11 +4,12 @@ import { sceneAt, startOf, wrap } from "../../lib/walkthrough";
 
 /**
  * The walkthrough's clock. It runs only while playing, on screen and in a
- * visible tab; reduced motion or calm mode stop it for good (`still`).
+ * visible tab. Reduced motion stops it for good (`still`); calm mode still
+ * plays it, with short moves (CLAUDE.md 3: calm turns motion down, not off).
  */
 export function useWalkthrough(ref) {
   const { level } = useMotion();
-  const still = level !== "full";
+  const still = level === "none";
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [onScreen, setOnScreen] = useState(true);

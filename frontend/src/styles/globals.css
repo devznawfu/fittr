@@ -576,6 +576,10 @@ button.zine-row:active { background: rgba(232, 181, 58, 0.4); }
 .wt-flash { animation: wt-flash 450ms ease-out both; }
 .zine .zine-btn.wt-pressed { transform: translate(2px, 2px); box-shadow: 2px 2px 0 0 #1C1A17 !important; }
 .wt-cover-line.is-on { background: rgba(232, 181, 58, 0.45); }
+/* Calm mode: the same walkthrough, motion turned down (like the reels on Today). */
+.zine-calm .wt-reel { transition-duration: 200ms; }
+.zine-calm .wt-outline, .zine-calm .wt-line { transition-duration: 120ms; }
+.zine-calm .wt-flash { animation: none; opacity: 0; }
 @media (min-width: 1024px) {
   .wt { width: 320px; rotate: calc(2deg * var(--zine-tilt)); }
   .wt-phone { padding: 12px 10px 18px; }
