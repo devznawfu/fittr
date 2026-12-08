@@ -304,7 +304,7 @@ def serve_signed_media(key: str):
     if not file_bytes:
         return jsonify({"error": {"code": "NOT_FOUND", "message": "Image not found."}}), 404
 
-    content_type = "image/png" if key.endswith(".png") else "image/jpeg"
+    content_type = {"png": "image/png", "webp": "image/webp"}.get(key.rsplit(".", 1)[-1].lower(), "image/jpeg")
     return send_file(
         io.BytesIO(file_bytes),
         mimetype=content_type,

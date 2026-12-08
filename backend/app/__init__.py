@@ -82,6 +82,20 @@ def create_app(config_class=Config):
         expose_headers=["Content-Type", "Authorization"]
     )
 
+    # Security headers on every API response (Next.js adds its own to pages,
+    # but proxied /api responses pass through without them). Personal JSON is
+    # never cached; signed images may sit in the browser's private cache.
+    @app.after_request
+    def security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if response.mimetype == "application/json":
+            response.headers.setdefault("Cache-Control", "no-store")
+        elif response.mimetype.startswith("image/"):
+            response.headers.setdefault("Cache-Control", "private, max-age=3600")
+        return response
+
     # 2. Initialize Extensions
     db.init_app(app)
     storage_service.init_app(app)
