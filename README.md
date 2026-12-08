@@ -140,8 +140,9 @@ aren't empty. `--reset` clears that account first (it asks before deleting).
 **Tests:**
 
 ```bash
-cd backend && pytest -v          # the real-model tests also run when the weights are present
-cd frontend && npm test          # capture checks, flat-lay, reels, motion rules
+cd backend && pip install -r requirements-dev.txt   # once: adds pytest
+pytest -v                        # the real-model tests also run when the weights are present
+cd ../frontend && npm test       # capture checks, flat-lay, reels, motion rules
 ```
 
 **The live site** runs the no-Docker mode on the DCISM web server.

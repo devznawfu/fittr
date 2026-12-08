@@ -380,6 +380,6 @@ The model is **not trained by us**. Check 6 uses pretrained OpenFashionCLIP **ze
 - **Full stack:** `docker compose up --build`
 - **Live site:** `docs/DEPLOY.md` (`deploy/dcism/fittr.sh update` on the server after a merge to `main`). Before a demo: `fittr.sh preflight --email ...` (or `flask --app run preflight` locally); `docs/DEMO.md` is the script
 - **Load test:** `backend/scripts/loadtest.py` against a throwaway copy, never the live site
-- **Tests:** `cd backend && pytest -v`. Every new endpoint gets a test, including an IDOR test (user B gets `404` on user A's resource).
+- **Tests:** `cd backend && pip install -r requirements-dev.txt && pytest -v`. Every new endpoint gets a test, including an IDOR test (user B gets `404` on user A's resource).
 - **Spec workflow:** larger changes go through OpenSpec (`openspec/changes/<name>/` with `proposal.md`, `design.md`, `tasks.md`).
 - **Don't trust the current README's claims about SAM2/OpenFashionCLIP.** The README will be rewritten once the models are real. For actual progress, see COLLABORATORS.md.
