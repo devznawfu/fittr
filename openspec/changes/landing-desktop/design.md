@@ -46,3 +46,19 @@
 - Browser at 1440, 1280 and 390 px: layout, the loop, pause / play, a
   cover-line jump, reduced motion (still strip), signed-in button; image
   weight measured.
+
+## Revised after review (2026-12-08)
+
+Johnfranz watched it and asked for the mechanics, not just results, and for
+less empty space. Each scene now copies a real screen: scene 1 a phone
+camera built from the capture parts (sprockets, dimmer, brackets, the
+4-part outline, the real hint text, a mode strip, a shutter ring that fills
+during the 0.8 s hold); scene 2 the processing receipt (the CV job's real
+steps, then the tags and the Approved stamp); scene 3 Today's cover with
+the draw (New outfit is tapped, the rows spin as reels with neighbours and
+a pay line, stopping head to toe within the app's 480-880 ms). Scenes sit on
+the outfit board's halftone paper, with a mustard sheet behind the phone.
+The timelines (`snapState`, `tagState`, `reelPos`) are pure and tested.
+Calm mode plays the walkthrough toned down; only reduced motion shows the
+still strip.
+
