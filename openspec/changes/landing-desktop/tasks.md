@@ -412,7 +412,7 @@ git commit -m "feat(landing): the walkthrough timeline (four scenes, cover lines
 
 This task is UI: its check is the browser pass in Task 5, plus `next build` here.
 
-- [ ] **Step 1: The clock hook**
+- [x] **Step 1: The clock hook**
 
 ```js
 // frontend/src/components/landing/useWalkthrough.js
@@ -472,7 +472,7 @@ export function useWalkthrough(ref) {
 }
 ```
 
-- [ ] **Step 2: Scene 1, snap**
+- [x] **Step 2: Scene 1, snap**
 
 ```js
 // frontend/src/components/landing/scenes/SnapScene.js
@@ -517,7 +517,7 @@ export default function SnapScene({ p }) {
 }
 ```
 
-- [ ] **Step 3: Scene 2, cut out and tagged**
+- [x] **Step 3: Scene 2, cut out and tagged**
 
 ```js
 // frontend/src/components/landing/scenes/TagScene.js
@@ -550,7 +550,7 @@ export default function TagScene({ p }) {
 }
 ```
 
-- [ ] **Step 4: Scene 3, today**
+- [x] **Step 4: Scene 3, today**
 
 ```js
 // frontend/src/components/landing/scenes/TodayScene.js
@@ -602,7 +602,7 @@ export default function TodayScene({ p }) {
 }
 ```
 
-- [ ] **Step 5: Scene 4, wear it**
+- [x] **Step 5: Scene 4, wear it**
 
 ```js
 // frontend/src/components/landing/scenes/WearScene.js
@@ -633,7 +633,7 @@ export default function WearScene({ p }) {
 }
 ```
 
-- [ ] **Step 6: The phone, caption, pause / play and the still strip**
+- [x] **Step 6: The phone, caption, pause / play and the still strip**
 
 ```js
 // frontend/src/components/landing/Walkthrough.js
@@ -705,7 +705,7 @@ export default function Walkthrough({ clock, frameRef }) {
 }
 ```
 
-- [ ] **Step 7: Styles** (append to `frontend/src/styles/globals.css`)
+- [x] **Step 7: Styles** (append to `frontend/src/styles/globals.css`)
 
 ```css
 /* Landing walkthrough (openspec/changes/landing-desktop). Phones: a plain
@@ -731,12 +731,12 @@ export default function Walkthrough({ clock, frameRef }) {
 }
 ```
 
-- [ ] **Step 8: Build to catch mistakes**
+- [x] **Step 8: Build to catch mistakes**
 
 Run: `cd frontend && npx next build` (in a copy with the Next 15 packages installed; see Task 5)
 Expected: `Compiled successfully`, all pages generated.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add frontend/src/components/landing frontend/src/styles/globals.css
