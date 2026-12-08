@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional
 from app.models.item import Item, VALID_CATEGORIES
 from app.models.outfit import Outfit
+from app.cv.naming import is_automatic_name
 
 class WardrobeAnalyticsService:
     """
@@ -17,13 +18,17 @@ class WardrobeAnalyticsService:
         name = (item.name or "").strip()
         if name.lower() in ("", "new garment", "untitled garment"):
             name = item.subcategory or "piece"
+        elif is_automatic_name(name, item.color, item.subcategory, item.category):
+            name = name[0].lower() + name[1:]  # "Cream jacket" mid-sentence
+        # Automatic names already carry the color ("cream jacket"): say it once.
+        piece = name if color.lower() in name.lower().split() else f"{color} {name}"
 
         if cat == "upperwear":
-            return f"Pair this {color} {name} with your favorite neutral bottoms for an easy refresh."
+            return f"Pair this {piece} with your favorite neutral bottoms for an easy refresh."
         elif cat == "lowerwear":
             return f"Rediscover this {name} with a relaxed crisp tee or tonal overshirt."
         elif cat == "outerwear":
-            return f"Layer this {color} {name} during cool weather evenings."
+            return f"Layer this {piece} during cool weather evenings."
         elif cat == "footwear":
             return f"Step out in these {name} paired with tailored casuals."
         return f"Bring this underutilized {name} back into rotation with your go-to wardrobe essentials."

@@ -103,3 +103,16 @@ def test_styling_prompt_never_says_new_garment():
 def test_an_out_of_range_window_is_clamped(client, auth_headers):
     for window in ("999999999999", "-5", "abc"):
         assert client.get(f"/api/analytics/wardrobe?window={window}", headers=auth_headers).status_code == 200
+
+
+def test_tips_name_the_color_once(app):
+    """Known problem #22: automatic names already carry the color
+    ("Cream jacket"), so the tip read "Layer this cream Cream jacket"."""
+    from app.models.item import Item
+    from app.services.analytics_service import WardrobeAnalyticsService as S
+    auto = Item(name="Cream jacket", category="outerwear", subcategory="jacket", color="cream")
+    assert S._generate_styling_prompt(auto) == "Layer this cream jacket during cool weather evenings."
+    typed = Item(name="Dad's Barbour", category="outerwear", subcategory="jacket", color="olive")
+    assert S._generate_styling_prompt(typed) == "Layer this olive Dad's Barbour during cool weather evenings."
+    top = Item(name="Navy t-shirt", category="upperwear", subcategory="t-shirt", color="navy")
+    assert S._generate_styling_prompt(top).startswith("Pair this navy t-shirt with")
