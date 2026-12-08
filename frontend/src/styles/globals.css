@@ -574,15 +574,17 @@ button.zine-row:active { background: rgba(232, 181, 58, 0.4); }
 .wt-screen { height: 460px; }
 .wt-still { height: 460px; } /* as tall as the phone-size screen: the look clears the Wear this button */
 .wt-fade { transition: opacity 600ms ease-out; }
-.wt-line { opacity: 0; translate: 0 4px; transition: opacity 240ms ease-out, translate 240ms ease-out; }
-.wt-line.is-on { opacity: 1; translate: 0 0; }
 @keyframes wt-flash { from { opacity: 0.9; } to { opacity: 0; } }
 .wt-flash { animation: wt-flash 450ms ease-out both; }
 .zine .zine-btn.wt-pressed { transform: translate(2px, 2px); box-shadow: 2px 2px 0 0 #1C1A17 !important; }
 .wt-cover-line.is-on { background: rgba(232, 181, 58, 0.45); }
+/* Scene 2: the receipt prints from the top; the Approved stamp lands. */
+@keyframes wt-print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -14px 0); } }
+.wt-print { animation: wt-print 600ms steps(12, end) both; }
+.wt-stamp { animation: fx-stamp 260ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 /* Calm mode: the same walkthrough, motion turned down (like the reels on Today). */
-.zine-calm .wt-line { transition-duration: 120ms; }
 .zine-calm .wt-flash { animation: none; opacity: 0; }
+.zine-calm .wt-print { animation-duration: 120ms; }
 @media (min-width: 1024px) {
   .wt { width: 320px; rotate: calc(2deg * var(--zine-tilt)); }
   /* Depth: a pasted-up mustard halftone sheet behind the phone, tilted the

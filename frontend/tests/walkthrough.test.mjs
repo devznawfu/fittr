@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  COVER_LINES, LOOK, LOOP_MS, REELS, SCENES, progressIn, reelPos, sceneAt, snapState, stage, startOf, wrap,
+  COVER_LINES, LOOK, LOOP_MS, REELS, SCENES, TAGS, progressIn, reelPos, sceneAt, snapState, stage, startOf, tagState, wrap,
 } from "../src/lib/walkthrough.js";
 
 test("four scenes in order fill the loop with no gaps", () => {
@@ -96,4 +96,24 @@ test("the reels spin past other pieces and stop head to toe on the look", () => 
   assert.ok(stopped(n - 1) - stopped(0) <= 900, "the spin stays short");
   const calmLast = (() => { const len = REELS[LOOK[n - 1].slot].length; const end = reelPos(5000, n - 1, n, len, true); for (let t = 0; t <= 5000; t += 20) if (reelPos(t, n - 1, n, len, true) === end) return t; return Infinity; })();
   assert.ok(calmLast < stopped(n - 1), "calm mode spins shorter");
+});
+
+test("the receipt: the pipeline's real steps in order, the cut-out, then the tags and the stamp", () => {
+  const start = tagState(0);
+  assert.equal(start.cut, false);
+  assert.equal(start.done, false);
+  assert.match(start.step, /Downloading/);
+  let last = -1;
+  for (let p = 0; p <= 1; p += 0.05) {
+    const s = tagState(p);
+    assert.ok(s.progress >= last, "the bar only fills");
+    last = s.progress;
+  }
+  assert.ok(tagState(0.35).cut && !tagState(0.35).done, "cut out before it's filed");
+  const end = tagState(1);
+  assert.equal(end.done, true);
+  assert.equal(end.progress, 100);
+  assert.equal(end.tags, TAGS.length);
+  assert.equal(end.stamp, true);
+  assert.deepEqual(TAGS.map(([label]) => label), ["Type", "Color", "Style", "Weather"]);
 });

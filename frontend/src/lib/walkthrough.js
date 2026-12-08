@@ -43,8 +43,14 @@ export const REELS = {
   shoes: [img("black-canvas"), img("green-sneakers")],
 };
 
-// The navy tee's real tags (printed by backend/scripts/landing_assets.py).
-export const TAGGED = "Navy t-shirt · top · minimalist";
+// The navy tee's real tags (printed by backend/scripts/landing_assets.py;
+// the weather range is app/cv/weather_lookup.py's for a t-shirt).
+export const TAGS = [
+  ["Type", "t-shirt"],
+  ["Color", "navy"],
+  ["Style", "minimalist, casual"],
+  ["Weather", "18–40 °C"],
+];
 
 export function wrap(ms) {
   return ((ms % LOOP_MS) + LOOP_MS) % LOOP_MS;
@@ -123,3 +129,28 @@ export function reelPos(t, i, n, len, calm = false) {
 }
 
 export const SPIN = { at: SPIN_AT };
+
+// Scene 2, the processing receipt (components/capture/ProcessingReceipt.js):
+// the CV job's real steps (app/tasks/cv_pipeline.py) fill the bar; the
+// background falls away once SAM2 runs; when it's filed, the tags print line
+// by line and the Approved stamp lands.
+const TAG_STEPS = [
+  [0, 15, "Downloading raw image"],
+  [0.14, 40, "Cutting out the garment (SAM2)"],
+  [0.27, 60, "Extracting colors (k-means on the garment pixels)"],
+  [0.38, 80, "Classifying and embedding (OpenFashionCLIP zero-shot)"],
+  [0.5, 100, "Garment analysis completed"],
+];
+
+/** p (0..1 through scene 2) -> {step, progress, cut, done, tags, stamp}. */
+export function tagState(p) {
+  const [, progress, step] = TAG_STEPS.filter(([at]) => p >= at).at(-1);
+  return {
+    step,
+    progress,
+    cut: p >= 0.22,
+    done: p >= 0.5,
+    tags: stage(p, [0.54, 0.59, 0.64, 0.69]),
+    stamp: p >= 0.75, // up for the last second of the scene
+  };
+}
