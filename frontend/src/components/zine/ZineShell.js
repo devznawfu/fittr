@@ -5,7 +5,7 @@ import { useRouter } from "next/router";
 import { useAuth } from "../../hooks/useAuth";
 import { usePrefs } from "../../lib/prefs";
 import { useUiSounds } from "../../lib/uiSound";
-import NavIcon from "./NavIcons";
+import Icon from "./Icon";
 import GoogleG from "./GoogleG";
 
 // Bottom navigation: TODAY · CLOSET · + ADD · PLAN · ME (plain words, 2026-12-08).
@@ -36,7 +36,7 @@ function BottomNav() {
                 aria-current={active ? "page" : undefined}
                 className={`zine-nav-tab ${tab.snap ? "is-snap" : ""} ${active ? "is-active" : ""}`}
               >
-                <NavIcon name={tab.icon} />
+                <Icon name={tab.icon} />
                 <span className="zine-nav-label">{tab.label}</span>
               </Link>
             </li>
