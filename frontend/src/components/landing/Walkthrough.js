@@ -40,7 +40,8 @@ export default function Walkthrough({ clock, frameRef }) {
   return (
     <figure ref={frameRef} className="wt relative mx-auto" aria-label="How fittr works, a short looping demo">
       <span className="zine-tape hidden lg:block" style={{ left: 30, top: -10 }} aria-hidden="true" />
-      <div className="wt-phone">
+      <span className="wt-backdrop hidden lg:block" aria-hidden="true" />
+      <div className="wt-phone relative">
         <div className="wt-screen relative overflow-hidden">
           <View key={scene.id} p={progressIn(t)} />
         </div>

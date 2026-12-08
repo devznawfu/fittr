@@ -1,46 +1,40 @@
 import React from "react";
+import LookStack from "../LookStack";
 import { Seal } from "../../zine/Stamps";
-import { LOOK, REEL_EXTRAS } from "../../../lib/walkthrough";
 
-// A light copy of Today's reels (the real ones need a signed-in closet):
-// each row spins past other pieces and stops, head to toe; the seal lands.
-const CELL = 150;
-
-function Reel({ piece, index, spin }) {
-  const strip = [...REEL_EXTRAS[piece.slot], ...REEL_EXTRAS[piece.slot], piece.src];
-  const at = spin ? strip.length - 1 : 0;
-  return (
-    <div className="relative overflow-hidden" style={{ width: CELL, height: piece.h }}>
-      <div
-        className="wt-reel flex"
-        style={{ width: CELL * strip.length, translate: `${-at * CELL}px 0`, transitionDelay: `${index * 110}ms` }}
-      >
-        {strip.map((src, i) => (
-          // eslint-disable-next-line @next/next/no-img-element -- small static file
-          <img key={i} src={src} alt="" className="object-contain shrink-0" style={{ width: CELL, height: piece.h }} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
+// Today, laid out like the real cover (components/zine/IssueCover.js):
+// masthead and issue, the weather as the cover line, the look as reels that
+// spin and stop head to toe, then barcode and the score seal. No date: the
+// page is prerendered, and a build-time date would be wrong by tomorrow.
 export default function TodayScene({ p }) {
   return (
-    <div className="absolute inset-0 bg-zine-card">
-      <div className="flex items-end justify-between border-b-2 border-zine-ink mx-3 mt-3 pb-1">
-        <span className="zine-display text-zine-tomato text-[34px] leading-none">fittr</span>
-        <span className="zine-display text-[15px] leading-none pb-1">28°C &amp; clear</span>
-      </div>
-      <div className="mt-3 flex flex-col items-center gap-1">
-        {LOOK.map((piece, i) => (
-          <Reel key={piece.slot} piece={piece} index={i} spin={p >= 0.08} />
-        ))}
-      </div>
-      {p >= 0.6 && (
-        <span className="fx-stamp absolute right-3 bottom-3">
-          <Seal big="91" caption="match" size={64} />
+    <div className="wt-paper absolute inset-0 flex flex-col px-3 pt-2.5 pb-3">
+      <header className="flex items-end justify-between gap-2 border-b-2 border-zine-ink pb-1">
+        <span className="zine-cover-mast" style={{ fontSize: 58 }}>fittr</span>
+        <span className="text-right text-[9px] font-bold leading-tight uppercase pb-1">
+          No. 001
+          <br />
+          today
+          <br />
+          everyday edition
         </span>
-      )}
+      </header>
+      <div className="mt-1.5">
+        <p className="zine-display text-[26px] leading-[0.9]">28°C &amp; clear</p>
+        <p className="zine-note text-[14px] leading-tight mt-0.5">no rain on the forecast</p>
+      </div>
+      <div className="relative flex-1 min-h-0 my-1">
+        <LookStack spin={p >= 0.08} />
+      </div>
+      <footer className="flex items-end justify-between">
+        <span className="flex flex-col items-start gap-0.5" aria-hidden="true">
+          <span className="zine-barcode w-[64px] h-[20px]" />
+          <span className="text-[8px] font-bold tracking-[0.2em]">000001</span>
+        </span>
+        <span className={p >= 0.6 ? "fx-stamp" : "invisible"}>
+          <Seal big="91" caption="match" size={62} />
+        </span>
+      </footer>
     </div>
   );
 }

@@ -48,3 +48,10 @@ test("the look is head to toe and every reel ends on its piece", () => {
     assert.ok(REEL_EXTRAS[p.slot].length >= 1);
   });
 });
+
+test("the look fills its area and never overflows it, at any screen height", () => {
+  const total = LOOK.reduce((sum, p) => sum + p.share, 0);
+  assert.ok(total > 0.9 && total <= 1, `shares add up to ${total}`);
+  LOOK.forEach((p) => assert.ok(p.tuck >= 0, "a tuck pulls a piece up under the one above"));
+  assert.equal(LOOK[0].tuck, 0);
+});
