@@ -6,6 +6,7 @@ import IssueCover from "../components/zine/IssueCover";
 import WeatherTag from "../components/zine/WeatherTag";
 import StartChecklist from "../components/zine/StartChecklist";
 import Tour from "../components/zine/Tour";
+import IconTile from "../components/zine/IconTile";
 import { MixErrorNotice } from "../components/zine/Notice";
 import { useAuth } from "../hooks/useAuth";
 import { useWeather } from "../hooks/useWeather";
@@ -249,20 +250,21 @@ function TodayBoard() {
       {!loading && !startHidden && <StartChecklist list={start} />}
       {outfit && closet && <Tour ready={!busy} />}
 
-      <div className="mt-6 border-t-2 border-dashed border-zine-ink text-xs font-bold uppercase">
-        <Link href="/history" className="zine-row flex justify-between items-center min-h-[44px]">
-          Past outfits <span aria-hidden="true">→</span>
-        </Link>
+      {/* Shortcuts as icon tiles, each with its plain label underneath. */}
+      <nav aria-label="Shortcuts" className="mt-6 pt-4 border-t-2 border-dashed border-zine-ink flex gap-5">
+        <IconTile href="/history" icon="history" caption="Past outfits" />
         {rack && (
-          <Link href={rack.toCheck ? "/wardrobe?needs_review=true" : "/wardrobe"} className="zine-row flex justify-between items-center min-h-[44px]">
-            <span>
-              {rack.pieces} piece{rack.pieces === 1 ? "" : "s"} in your closet
-              {rack.toCheck > 0 && <span className="text-zine-tomato-text"> · {rack.toCheck} to check</span>}
-            </span>
-            <span aria-hidden="true">→</span>
-          </Link>
+          <IconTile
+            href={rack.toCheck ? "/wardrobe?needs_review=true" : "/wardrobe"}
+            icon="wardrobe"
+            caption="Your closet"
+            badge={rack.toCheck}
+            label={`Your closet: ${rack.pieces} piece${rack.pieces === 1 ? "" : "s"}${
+              rack.toCheck ? `, ${rack.toCheck} to check` : ""
+            }`}
+          />
         )}
-      </div>
+      </nav>
     </>
   );
 }

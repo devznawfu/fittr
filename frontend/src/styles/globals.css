@@ -326,6 +326,54 @@ html, body {
 /* Dashed list rows. */
 .zine-row { border-bottom: 1.5px dashed #1C1A17; }
 
+/* Icon tiles (Today's shortcuts): a square ink-ruled box, the plain label
+   underneath, an optional count badge in the corner. No shadow at rest
+   (one hero per screen); it lifts on hover like everything else. */
+.zine-icon-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 72px;
+}
+.zine-icon-tile-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: 2px solid #1C1A17;
+  background: #FFFDF7;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out;
+}
+.zine-icon-tile-badge {
+  position: absolute;
+  top: -10px;
+  right: -12px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #C23A24;
+  color: #FFFFFF;
+  border: 2px solid #1C1A17;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  transform: rotate(calc(3deg * var(--zine-tilt, 1)));
+}
+.zine-icon-tile-caption {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.zine .zine-icon-tile:active .zine-icon-tile-box { transform: translate(2px, 2px); box-shadow: none !important; }
+
 /* Barcode strip (decoration only). */
 .zine-barcode {
   display: block;
@@ -541,6 +589,7 @@ a.zine-row > span[aria-hidden="true"]:last-child { display: inline-block; transi
 
   .zine-swatch:hover .zine-swatch-dot { scale: 1.12; }
   .zine-switch:hover { box-shadow: 2px 2px 0 0 #1C1A17 !important; }
+  .zine .zine-icon-tile:hover .zine-icon-tile-box { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 0 #1C1A17 !important; background: #F7F2E6; }
 }
 
 /* Press: everything settles flat under the finger. */
