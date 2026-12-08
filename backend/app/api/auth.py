@@ -14,6 +14,7 @@ from app.core.security import (
     verify_oauth_state,
 )
 from app.core.middleware import rate_limit, audit_log
+from app.core import google_oidc
 from app.core.google_oidc import (
     GOOGLE_AUTH_URL,
     GoogleAuthError,
@@ -43,6 +44,14 @@ GOOGLE_NOT_CONFIGURED = (
     "GOOGLE_NOT_CONFIGURED",
     "Google sign-in is not configured on this server. "
     "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (see backend/.env.example).",
+)
+
+SIGN_IN_PACKAGES_MISSING = (
+    503,
+    "SIGN_IN_UNAVAILABLE",
+    "Google sign-in can't run on this server: the 'cryptography' package is not "
+    "installed, so Google's signature can't be checked. In backend/, run "
+    "pip install -r requirements.txt with the same Python that runs the API.",
 )
 
 
@@ -113,6 +122,8 @@ def google_auth_redirect():
     config = _google_config()
     if config is None:
         return _error(*GOOGLE_NOT_CONFIGURED)
+    if not google_oidc.crypto_available():
+        return _error(*SIGN_IN_PACKAGES_MISSING)
     client_id, _, redirect_uri = config
 
     state = generate_oauth_state()
@@ -144,6 +155,8 @@ def google_callback():
     config = _google_config()
     if config is None:
         return _error(*GOOGLE_NOT_CONFIGURED)
+    if not google_oidc.crypto_available():
+        return _error(*SIGN_IN_PACKAGES_MISSING)
     client_id, client_secret, redirect_uri = config
 
     if not state or not verify_oauth_state(state):
