@@ -36,6 +36,11 @@ def _add_missing_columns(conn, logger):
             conn.exec_driver_sql(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {col_type}')
             logger.info(f"Schema: added column {table.name}.{col.name} ({col_type})")
 
+# HS256 keys (JWT, signed media links, OAuth state) shorter than the hash
+# output are brute-forceable; RFC 7518 3.2 asks for at least 32 bytes.
+MIN_SECRET_BYTES = 32
+
+
 def _require_production_secrets(app):
     """In production, refuse to start with a missing or dev-only secret."""
     if os.getenv("FLASK_ENV") != "production":
@@ -43,10 +48,12 @@ def _require_production_secrets(app):
     bad = [
         key for key in ("SECRET_KEY", "JWT_SECRET_KEY")
         if not app.config.get(key) or str(app.config[key]).startswith(DEV_ONLY_SECRET_PREFIX)
+        or len(str(app.config[key]).encode("utf-8")) < MIN_SECRET_BYTES
     ]
     if bad:
         raise RuntimeError(
-            f"Refusing to start in production: set {', '.join(bad)} in the environment."
+            f"Refusing to start in production: set {', '.join(bad)} in the environment "
+            f"(at least {MIN_SECRET_BYTES} random bytes, e.g. python -c \"import secrets; print(secrets.token_urlsafe(48))\")."
         )
 
 def create_app(config_class=Config):
