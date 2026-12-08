@@ -3,7 +3,8 @@ import { OUTLINES } from "../../../lib/capture/outlines";
 import { PHOTO, stage } from "../../../lib/walkthrough";
 
 // The guided camera (CLAUDE.md 10): checks pass one by one, the outline
-// turns green, the shutter flashes.
+// turns green, the shutter flashes. The 3:4 camera frame fits inside the
+// screen (contain / meet), so the photo and the outline stay lined up.
 const CHECKS = ["Good light", "Steady", "Plain background", "Fills the outline"];
 const POINTS = OUTLINES.top[0].map(([x, y]) => `${x * 300},${y * 400}`).join(" ");
 
@@ -12,8 +13,8 @@ export default function SnapScene({ p }) {
   return (
     <div className="absolute inset-0 bg-[#2B2A27] overflow-hidden">
       {/* eslint-disable-next-line @next/next/no-img-element -- small static file */}
-      <img src={PHOTO} alt="" className="absolute inset-0 w-full h-full object-cover" />
-      <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <img src={PHOTO} alt="" className="absolute inset-0 w-full h-full object-contain" />
+      <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 w-full h-full" aria-hidden="true">
         <polygon points={POINTS} fill="none" stroke="#FFFFFF" strokeWidth="3" strokeDasharray="8 7" />
         <polygon
           points={POINTS}
