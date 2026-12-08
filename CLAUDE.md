@@ -81,7 +81,7 @@ If the frontend called Google, Open-Meteo, the database and the worker directly,
 | # | Layer | Job | Where |
 |---|---|---|---|
 | 1 | CORS | Only the frontend origin may call the API | `__init__.py` (`flask_cors`) |
-| 2 | Rate limiter | Per-user/IP limits; tighter on auth and uploads. The IP is the connecting address, or behind proxies we run the entry the nearest one appended (`TRUSTED_PROXY_HOPS`, werkzeug `ProxyFix`); a visitor's own `X-Forwarded-For` is never trusted | `@rate_limit` |
+| 2 | Rate limiter | Per-user/IP limits: a per-user default on every signed-in route (`RATELIMIT_DEFAULT`, 300/minute), tighter on auth, uploads, `/generate`, `/score` and feedback. The IP is the connecting address, or behind proxies we run the entry the nearest one appended (`TRUSTED_PROXY_HOPS`, werkzeug `ProxyFix`); a visitor's own `X-Forwarded-For` is never trusted | `@rate_limit` |
 | 3 | JWT auth | Validate the bearer token and attach `g.user_id`. Applies to all `/api/*` except `/api/auth/*` and `/api/health` | `@jwt_required` |
 | 4 | Request validation | Pydantic schema check before the handler runs | `@validate_request(Schema)` |
 | 5 | File upload guard | Sniff the real image type (not the extension), cap the size, check dimensions | `validate_image_upload()`; the capture frame guard in `api/capture.py::_read_frame()` |
@@ -182,10 +182,10 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 ### Auth (`/api/auth`) — public
 | Method | Path | Contract |
 |---|---|---|
-| GET | `/google` | → `{authorization_url, state}`. `state` is an HMAC-signed anti-CSRF token valid for 10 minutes |
+| GET | `/google` | → `{authorization_url, state}`. `state` is an HMAC-signed anti-CSRF token valid for 10 minutes, tied to the browser that asked for it by an httpOnly `oauth_nonce` cookie (login CSRF) |
 | GET/POST | `/google/callback` | `code`, `state` → verify state, exchange code, **verify the ID token signature + `aud` + `iss` + `exp` + `email_verified`**, upsert the user → `{access_token, user}` + refresh cookie |
 | POST | `/refresh` | refresh cookie → new access token (rotate the refresh token) |
-| POST | `/logout` | revoke refresh, clear cookie |
+| POST | `/logout` | revoke refresh (bumps `users.token_version`, so every refresh token issued before it stops working), clear cookie |
 
 ### Users (`/api/users`) — JWT
 | Method | Path | Contract |
@@ -197,7 +197,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 ### Wardrobe (`/api/items`) — JWT
 | Method | Path | Contract |
 |---|---|---|
-| POST | `` | multipart `file` (+ optional `capture_type`, `capture_checks`) → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing`. `capture_type` (one of the 10.1 keys: top, jacket, pants, shorts, skirt, shoes, socks, cap) fixes the category and limits the subcategory to that type's family (10.1). `capture_checks` is a JSON object `{light, steady, background, in_frame, fills, type}` of true / false / null (null = not checked). Any `false`, or a guided upload with no checks (gallery fallback), sets `needs_review`. Bad type or checks → `400 VALIDATION_ERROR`. Without `capture_type` the upload is unchanged. Without a `name`, the item is named from its tags once tagged (7.3) |
+| POST | `` | multipart `file` (+ optional `capture_type`, `capture_checks`) → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing`. `capture_type` (one of the 10.1 keys: top, jacket, pants, shorts, skirt, shoes, socks, cap) fixes the category and limits the subcategory to that type's family (10.1). `capture_checks` is a JSON object `{light, steady, background, in_frame, fills, type}` of true / false / null (null = not checked). Any `false`, or a guided upload with no checks (gallery fallback), sets `needs_review`. Bad type or checks → `400 VALIDATION_ERROR`. Without `capture_type` the upload is unchanged. Without a `name`, the item is named from its tags once tagged (7.3). A closet already at `MAX_ITEMS_PER_USER` (default 300) → `409 CLOSET_FULL` |
 | GET | `/jobs/<job_id>` | → `{status, progress, current_step, item?}` (poll every ~1.5s until `completed`/`failed`) |
 | GET | `` | `?category=&color=&needs_review=` → `{items, count}` |
 | GET / PATCH / DELETE | `/<id>` | detail / correct tags / delete (also purges the embedding and the storage objects) |
@@ -225,7 +225,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 | GET | `/geocode?q=` | → `[{name, country, admin1, latitude, longitude}]` for the manual-city fallback in `/settings` |
 
 ### Status codes we use
-`200` OK · `201` created · `202` accepted (async) · `400` validation · `401` no/expired token · `403` CSRF/forbidden · `404` not found or not yours · `413` too large · `415` wrong media type · `429` rate limited · `502` upstream (Google/Open-Meteo) failed · `500` unhandled.
+`200` OK · `201` created · `202` accepted (async) · `400` validation · `401` no/expired token · `403` CSRF/forbidden · `404` not found or not yours · `409` conflict (closet full) · `413` too large · `415` wrong media type · `429` rate limited · `502` upstream (Google/Open-Meteo) failed · `500` unhandled.
 
 ---
 
