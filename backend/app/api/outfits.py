@@ -5,7 +5,7 @@ from app.models.base import db
 from app.models.item import Item
 from app.models.outfit import ACTION_TO_STATUS, Outfit, OutfitFeedback, OutfitItem, slot_for_category
 from app.models.capsule import Capsule
-from app.core.middleware import jwt_required, validate_request, audit_log
+from app.core.middleware import jwt_required, validate_request, audit_log, rate_limit
 from app.schemas.outfit import OutfitGenerateSchema, OutfitFeedbackSchema, OutfitFavoriteSchema, OutfitScoreSchema, CapsuleGenerateSchema
 from app.services.ai_engine import ai_engine
 from app.services.capsule_engine import capsule_engine
@@ -55,6 +55,7 @@ def weather_for(validated_data):
 
 @outfits_bp.route("/generate", methods=["POST"])
 @jwt_required
+@rate_limit(max_requests=30, window_seconds=60)
 @validate_request(OutfitGenerateSchema)
 def generate_outfit(validated_data: OutfitGenerateSchema):
     """
@@ -114,6 +115,7 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
 
 @outfits_bp.route("/score", methods=["POST"])
 @jwt_required
+@rate_limit(max_requests=120, window_seconds=60)
 @validate_request(OutfitScoreSchema)
 def score_outfit(validated_data: OutfitScoreSchema):
     """
@@ -132,6 +134,7 @@ def score_outfit(validated_data: OutfitScoreSchema):
 
 @outfits_bp.route("/capsule", methods=["POST"])
 @jwt_required
+@rate_limit(max_requests=10, window_seconds=60)
 @validate_request(CapsuleGenerateSchema)
 def generate_capsule_route(validated_data: CapsuleGenerateSchema):
     """
@@ -223,6 +226,7 @@ def get_outfit(outfit_id: str):
 
 @outfits_bp.route("/<outfit_id>/feedback", methods=["POST"])
 @jwt_required
+@rate_limit(max_requests=60, window_seconds=60)
 @validate_request(OutfitFeedbackSchema)
 def submit_feedback(outfit_id: str, validated_data: OutfitFeedbackSchema):
     """

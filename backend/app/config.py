@@ -102,5 +102,7 @@ class Config:
     # Rate Limiting
     RATELIMIT_AUTH = os.getenv("RATELIMIT_AUTH", "15/minute")
     RATELIMIT_UPLOADS = os.getenv("RATELIMIT_UPLOADS", "20/minute")
-    RATELIMIT_DEFAULT = os.getenv("RATELIMIT_DEFAULT", "120/minute")
+    # Per signed-in user, on every JWT route (the upload screen polls each job
+    # every 1.5 s, so leave room for a few uploads at once).
+    RATELIMIT_DEFAULT = os.getenv("RATELIMIT_DEFAULT", "300/minute")
 

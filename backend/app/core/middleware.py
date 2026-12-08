@@ -1,6 +1,7 @@
 import time
 import io
 import logging
+import threading
 from functools import wraps
 from typing import Optional, Callable, Type
 from flask import request, jsonify, g, current_app, Response
@@ -60,6 +61,8 @@ def jwt_required(f: Callable) -> Callable:
 
         g.user_id = user_id
         g.current_user = user
+        if over_default_limit(user_id):
+            return jsonify(TOO_MANY), 429
         return f(*args, **kwargs)
 
     return decorated
@@ -90,24 +93,61 @@ def validate_request(schema_cls: Type[BaseModel]):
 
 class InMemoryRateLimiter:
     """
-    Sliding window rate limiter per-IP and per-user.
-    Can be seamlessly backed by Redis in clustered deployments.
+    Sliding window rate limiter per-IP and per-user, for one API process
+    (gunicorn runs 1 process x 8 threads, so a lock keeps the counts right).
+    Keys idle for longer than an hour are forgotten, so memory stays bounded.
     """
+    SWEEP_EVERY = 1000   # calls between sweeps of idle keys
+    IDLE_SECONDS = 3600
+
     def __init__(self):
         self._records = {}  # key -> list of timestamps
+        self._lock = threading.Lock()
+        self._calls = 0
 
     def is_allowed(self, key: str, max_requests: int, window_seconds: int = 60) -> bool:
         now = time.time()
         window_start = now - window_seconds
-        records = self._records.setdefault(key, [])
-        # Prune old records
-        self._records[key] = [t for t in records if t > window_start]
-        if len(self._records[key]) >= max_requests:
-            return False
-        self._records[key].append(now)
-        return True
+        with self._lock:
+            self._calls += 1
+            if self._calls % self.SWEEP_EVERY == 0:
+                idle = now - self.IDLE_SECONDS
+                for stale in [k for k, ts in self._records.items() if not ts or ts[-1] < idle]:
+                    del self._records[stale]
+            records = [t for t in self._records.get(key, []) if t > window_start]
+            if len(records) >= max_requests:
+                self._records[key] = records
+                return False
+            records.append(now)
+            self._records[key] = records
+            return True
+
+    def size(self) -> int:
+        return len(self._records)
 
 rate_limiter = InMemoryRateLimiter()
+
+_PERIODS = {"second": 1, "minute": 60, "hour": 3600}
+
+
+def parse_limit(text: str, fallback=(300, 60)):
+    """'300/minute' -> (300, 60). A bad value falls back rather than failing."""
+    try:
+        count, period = str(text).strip().lower().split("/")
+        return int(count), _PERIODS[period.strip().rstrip("s")]
+    except (ValueError, KeyError):
+        return fallback
+
+
+def over_default_limit(user_id: str) -> bool:
+    """Every signed-in request also counts against RATELIMIT_DEFAULT per user."""
+    if current_app.config.get("TESTING") and not current_app.config.get("RATELIMIT_IN_TESTS"):
+        return False
+    count, window = parse_limit(current_app.config.get("RATELIMIT_DEFAULT", "300/minute"))
+    return not rate_limiter.is_allowed(f"default:{user_id}", max_requests=count, window_seconds=window)
+
+
+TOO_MANY = {"error": {"code": "TOO_MANY_REQUESTS", "message": "Too many requests; slow down and try again in a minute."}}
 
 
 def client_ip() -> str:
@@ -123,7 +163,7 @@ def rate_limit(max_requests: int, window_seconds: int = 60, key_func: Optional[C
     def decorator(f: Callable) -> Callable:
         @wraps(f)
         def decorated(*args, **kwargs):
-            if current_app.config.get("TESTING"):
+            if current_app.config.get("TESTING") and not current_app.config.get("RATELIMIT_IN_TESTS"):
                 return f(*args, **kwargs)
             user_id = getattr(g, "user_id", None)
             base_key = f"{f.__name__}:{user_id if user_id else client_ip()}"
