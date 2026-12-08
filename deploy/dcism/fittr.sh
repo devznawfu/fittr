@@ -150,7 +150,7 @@ cmd_setup() {
   "$VENV/bin/python" -m pip install -q -r "$BACKEND/requirements.txt"
 
   say "Installing the Node packages..."
-  (cd "$FRONTEND" && npm ci --no-audit --no-fund --loglevel=error)
+  (cd "$FRONTEND" && npm_config_update_notifier=false npm ci --no-audit --no-fund --no-progress --loglevel=error)
   say "Building the frontend (1-3 minutes)..."
   (cd "$FRONTEND" && NODE_ENV=production "$NODE_BIN" node_modules/next/dist/bin/next build >"$LOG_DIR/build.log" 2>&1) \
     || { tail -n 30 "$LOG_DIR/build.log"; die "frontend build failed (full log: $LOG_DIR/build.log)"; }
