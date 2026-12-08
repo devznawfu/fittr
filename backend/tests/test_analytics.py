@@ -98,3 +98,8 @@ def test_styling_prompt_never_says_new_garment():
     assert "New Garment" not in prompt and "sneakers" in prompt
     named = Item(name="Lucky Jacket", category="outerwear", subcategory="jacket", color="olive")
     assert "Lucky Jacket" in WardrobeAnalyticsService._generate_styling_prompt(named)
+
+
+def test_an_out_of_range_window_is_clamped(client, auth_headers):
+    for window in ("999999999999", "-5", "abc"):
+        assert client.get(f"/api/analytics/wardrobe?window={window}", headers=auth_headers).status_code == 200

@@ -16,6 +16,7 @@ def get_wardrobe_analytics():
         window_days = int(window_arg)
     except (ValueError, TypeError):
         window_days = 30
+    window_days = max(1, min(window_days, 365))  # a huge window overflowed the date maths (500)
 
     data = analytics_service.get_wardrobe_analytics(user_id=g.user_id, days_window=window_days)
     return jsonify({
