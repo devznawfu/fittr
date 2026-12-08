@@ -17,7 +17,7 @@ const BACKEND_LABEL = {
  * Step 3 (Thrift Zine screen 08): the upload as a receipt, filled in while the
  * CV job runs (polled every ~1.5 s), then the cut-out and its tags.
  */
-export default function ProcessingReceipt({ captureType, checks, job, item, error, onAnother, onRetry }) {
+export default function ProcessingReceipt({ captureType, checks, job, item, error, onAnother, onRetry, onRetake, retakeNote }) {
   const passed = checks ? CHECKS.filter(({ key }) => checks[key] === true).length : null;
   const notChecked = checks?.type === null;
   const done = Boolean(item);
@@ -92,6 +92,11 @@ export default function ProcessingReceipt({ captureType, checks, job, item, erro
             Try again
           </button>
         )}
+        {(done || error) && onRetake && (
+          <button type="button" className="zine-btn zine-btn-paper" onClick={onRetake}>
+            Retake photo
+          </button>
+        )}
         {(done || error) && (
           <button type="button" className="zine-btn zine-btn-paper" onClick={onAnother}>
             Add another
@@ -106,6 +111,14 @@ export default function ProcessingReceipt({ captureType, checks, job, item, erro
           Closet
         </Link>
       </div>
+      {done && onRetake && !retakeNote && (
+        <p className="text-[11px] text-zine-ink-muted -mt-3">Retake photo deletes this piece and opens the camera again.</p>
+      )}
+      {retakeNote && (
+        <p role="alert" className="text-xs text-zine-tomato-text font-bold -mt-3">
+          {retakeNote}
+        </p>
+      )}
     </section>
   );
 }

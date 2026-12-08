@@ -6,6 +6,7 @@ import { compressImage } from "../../lib/imageCompression";
 import TypePicker from "../../components/capture/TypePicker";
 import LiveGuide from "../../components/capture/LiveGuide";
 import ProcessingReceipt from "../../components/capture/ProcessingReceipt";
+import { uploadErrorMessage } from "../../lib/uploadErrors";
 
 const POLL_MS = 1500;
 
@@ -24,7 +25,11 @@ export default function UploadPage() {
   const [job, setJob] = useState(null);
   const [item, setItem] = useState(null);
   const [error, setError] = useState("");
+  const [retakeNote, setRetakeNote] = useState("");
   const lastUpload = useRef(null);
+  // The item row this upload created (exists from the 202 on, even if the
+  // job later fails), so a retake can remove it.
+  const itemId = useRef(null);
 
   const submit = useCallback(
     async (file, capturedChecks) => {
@@ -35,6 +40,7 @@ export default function UploadPage() {
       setJob(null);
       setItem(null);
       setError("");
+      itemId.current = null;
       try {
         const optimized = await compressImage(file, { maxDimension: 2000, maxSizeBytes: 4 * 1024 * 1024, quality: 0.85 });
         const formData = new FormData();
@@ -42,13 +48,10 @@ export default function UploadPage() {
         formData.append("capture_type", captureType.key);
         if (capturedChecks) formData.append("capture_checks", JSON.stringify(capturedChecks));
         const data = await itemsApi.uploadGarment(formData);
+        itemId.current = data.item_id || null;
         setJobId(data.job_id);
       } catch (err) {
-        setError(
-          err.status === 401
-            ? "You're signed out, so the photo wasn't saved. Sign in again, then come back and retry."
-            : err.message || "Upload failed. Check the photo and try again."
-        );
+        setError(uploadErrorMessage(err));
       }
     },
     [captureType]
@@ -82,13 +85,48 @@ export default function UploadPage() {
     };
   }, [jobId]);
 
-  const startOver = () => {
-    setStep("pick");
-    setCaptureType(null);
+  const clearRun = () => {
     setJobId(null);
     setJob(null);
     setItem(null);
     setError("");
+    setChecks(null);
+    setRetakeNote("");
+    lastUpload.current = null;
+    itemId.current = null;
+  };
+
+  const startOver = () => {
+    clearRun();
+    setStep("pick");
+    setCaptureType(null);
+  };
+
+  // Back to the camera with the same type. The piece this photo made is
+  // deleted first (a filed one is replaced, a failed one would only sit in
+  // the closet); if a filed piece can't be deleted, stay and say so.
+  const retake = async () => {
+    const id = item?.id || itemId.current;
+    if (id) {
+      try {
+        await itemsApi.deleteItem(id);
+      } catch (err) {
+        if (item && err.status !== 404) {
+          setRetakeNote("Couldn't remove this piece, so the camera didn't open. Try again in a moment.");
+          return;
+        }
+      }
+    }
+    clearRun();
+    setStep("camera");
+  };
+
+  // Send the same photo again. A failed piece from the last try is removed
+  // first, so a retry never leaves a dead card in the closet.
+  const retry = async () => {
+    const { file, capturedChecks } = lastUpload.current;
+    if (itemId.current) await itemsApi.deleteItem(itemId.current).catch(() => {});
+    submit(file, capturedChecks);
   };
 
   return (
@@ -118,7 +156,9 @@ export default function UploadPage() {
           item={item}
           error={error}
           onAnother={startOver}
-          onRetry={lastUpload.current ? () => submit(lastUpload.current.file, lastUpload.current.capturedChecks) : null}
+          onRetake={retake}
+          retakeNote={retakeNote}
+          onRetry={lastUpload.current ? retry : null}
         />
       )}
     </ZineShell>
