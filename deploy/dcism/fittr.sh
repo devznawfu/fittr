@@ -125,7 +125,7 @@ EOF
 make_venv() {
   if [ -x "$VENV/bin/python" ]; then return; fi
   say "Creating the Python environment..."
-  if ! python3 -m venv "$VENV" 2>/dev/null; then
+  if ! python3 -m venv "$VENV" >/dev/null 2>&1; then
     # Debian without python3-venv: make it without pip, then bootstrap pip.
     rm -rf "$VENV"
     python3 -m venv --without-pip "$VENV"
@@ -183,9 +183,13 @@ start_api() {
     return 2
   fi
   rotate "$LOG_DIR/api.log"
+  # No fittr process holds the port, so an old pid file is stale (gunicorn
+  # would refuse to start if that pid was reused). 9>&-: the app must not
+  # inherit this script's lock, or every later fittr.sh would wait on it.
+  rm -f "$RUN_DIR/api.pid"
   (cd "$BACKEND" && "$VENV/bin/gunicorn" --bind "127.0.0.1:$API_PORT" --workers 1 --threads 8 \
       --timeout 120 --daemon --pid "$RUN_DIR/api.pid" \
-      --error-logfile "$LOG_DIR/api.log" --capture-output run:app) || return 2
+      --error-logfile "$LOG_DIR/api.log" --capture-output run:app 9>&-) || return 2
 }
 
 start_web() {
@@ -198,7 +202,7 @@ start_web() {
   rotate "$LOG_DIR/web.log"
   cd "$FRONTEND" || return 2
   NODE_ENV=production nohup "$NODE_BIN" node_modules/next/dist/bin/next start \
-      -H 127.0.0.1 -p "$WEB_PORT" >>"$LOG_DIR/web.log" 2>&1 </dev/null &
+      -H 127.0.0.1 -p "$WEB_PORT" >>"$LOG_DIR/web.log" 2>&1 </dev/null 9>&- &
   echo $! >"$RUN_DIR/web.pid"
   cd "$APP_DIR"
 }
