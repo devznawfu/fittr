@@ -22,13 +22,15 @@ def create_access_token(user_id: str, email: str, expires_delta: Optional[timede
     }
     return jwt.encode(payload, current_app.config["JWT_SECRET_KEY"], algorithm="HS256")
 
-def create_refresh_token(user_id: str, expires_delta: Optional[timedelta] = None) -> str:
-    """Generates a long-lived (~7 day) JWT refresh token."""
+def create_refresh_token(user_id: str, expires_delta: Optional[timedelta] = None, version: int = 0) -> str:
+    """Generates a long-lived (~7 day) JWT refresh token. `version` is the
+    user's token_version: sign-out bumps it, which revokes every older token."""
     now = datetime.now(timezone.utc)
     expires = now + (expires_delta or current_app.config["JWT_REFRESH_TOKEN_EXPIRES"])
     payload = {
         "sub": user_id,
         "type": "refresh",
+        "ver": int(version or 0),
         "iat": int(now.timestamp()),
         "exp": int(expires.timestamp()),
         "jti": secrets.token_hex(16),

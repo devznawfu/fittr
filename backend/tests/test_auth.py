@@ -303,3 +303,14 @@ def test_the_nonce_cookie_is_httponly_and_cleared_after_sign_in(client, google_e
     done = client.get(f"/api/auth/google/callback?code=abc&state={state}")
     assert done.status_code == 200
     assert any(c.startswith("oauth_nonce=;") for c in done.headers.getlist("Set-Cookie"))
+
+
+def test_sign_out_revokes_the_refresh_token(client, google_env):
+    state = client.get("/api/auth/google").get_json()["state"]
+    assert client.get(f"/api/auth/google/callback?code=abc&state={state}").status_code == 200
+    stolen = client.get_cookie("refresh_token", path="/api/auth").value
+    assert client.post("/api/auth/refresh").status_code == 200  # rotates, still valid
+    assert client.post("/api/auth/logout").status_code == 200
+    res = client.post("/api/auth/refresh", json={"refresh_token": stolen})
+    assert res.status_code == 401
+    assert client.post("/api/auth/logout").status_code == 200  # repeat is harmless

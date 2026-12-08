@@ -96,9 +96,12 @@ def refresh_token():
                 "message": "User no longer exists."
             }
         }), 401
+    if payload.get("ver", 0) != (user.token_version or 0):
+        # Issued before a sign-out: revoked.
+        return _error(401, "INVALID_REFRESH_TOKEN", "You signed out; please sign in again.")
 
     new_access_token = create_access_token(user.id, user.email)
-    new_refresh_token = create_refresh_token(user.id)
+    new_refresh_token = create_refresh_token(user.id, version=user.token_version)
 
     response = make_response(jsonify({
         "access_token": new_access_token,
@@ -109,9 +112,14 @@ def refresh_token():
 
 @auth_bp.route("/logout", methods=["POST"])
 def logout():
-    """Signs out: clears the refresh cookie."""
+    """Signs out: revokes this user's refresh tokens (all devices) and clears
+    the cookie. Safe to repeat."""
     token = request.cookies.get("refresh_token")
     payload = decode_token(token, expected_type="refresh") if token else None
+    user = db.session.get(User, payload.get("sub")) if payload else None
+    if user is not None and payload.get("ver", 0) == (user.token_version or 0):
+        user.token_version = (user.token_version or 0) + 1
+        db.session.commit()
     audit_log("sign_out", payload.get("sub") if payload else None)
 
     response = make_response(jsonify({"message": "Logged out successfully."}), 200)
@@ -194,7 +202,7 @@ def google_callback():
         "access_token": create_access_token(user.id, user.email),
         "user": user.to_dict(),
     }), 200)
-    set_refresh_cookie(response, create_refresh_token(user.id))
+    set_refresh_cookie(response, create_refresh_token(user.id, version=user.token_version))
     clear_oauth_nonce_cookie(response)  # one sign-in per state
     return response
 

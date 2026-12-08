@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from typing import Any
-from sqlalchemy import String, Boolean, DateTime, JSON
+from sqlalchemy import Integer, String, Boolean, DateTime, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import db
 
@@ -27,6 +27,10 @@ class User(db.Model):
     # {"name", "country", "admin1", "latitude", "longitude"}. When set, it is
     # used instead of the device's location.
     home_location: Mapped[dict] = mapped_column(JSON, nullable=True)
+
+    # Bumped on sign-out: every refresh token carries the version it was
+    # issued at, so sign-out revokes all of them (NULL = 0).
+    token_version: Mapped[int] = mapped_column(Integer, nullable=True, default=0)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
