@@ -897,11 +897,11 @@ git commit -m "feat(landing): full-window layout: cover and sign-in left, walkth
 **Files:**
 - Modify: `CLAUDE.md` (section 3, one bullet), `COLLABORATORS.md` (progress log), this file (tick the boxes)
 
-- [ ] **Step 1: Serve the branch**
+- [x] **Step 1: Serve the branch**
 
 In the scratchpad worktree (Next 15 packages installed): `git checkout --detach feat/landing-desktop`, then `npx next dev -H 127.0.0.1 -p 3057` with `INTERNAL_API_URL=http://127.0.0.1:5055` (no backend needed for the signed-out page).
 
-- [ ] **Step 2: Look at it**
+- [x] **Step 2: Look at it**
 
 With Playwright, at 1440x900, 1280x800 and 390x844, screenshot `/` and check:
 - Wide: two columns, the phone tilted and taped, the sign-in button visible without scrolling; phone: one column, walkthrough under the button, no phone frame.
@@ -913,7 +913,9 @@ With Playwright, at 1440x900, 1280x800 and 390x844, screenshot `/` and check:
 
 Fix what's wrong, each fix its own commit.
 
-- [ ] **Step 3: Docs**
+Done 2026-12-08 (production build, port 3058, and dev on 3057). Found and fixed: the snap scene cover-cropped the 3:4 photo into a narrower screen, cutting the sleeves off under the outline (now contain / meet); the still frames were 420 px, so the Wear this button covered the shoes (now 460 px), and two columns at 390 px wrapped the labels (one column below `sm`). Also checked: calm mode shows the still strip; no sideways scroll at any width; the only console lines are the signed-out `/api/users/me` and `/api/auth/refresh` 401s, as before. Playwright's window ran at 2 frames a second on every page, even a hidden one (the browser, not the page); the clock counts real time, so the scenes still land on time.
+
+- [x] **Step 3: Docs**
 
 `CLAUDE.md` section 3, a bullet after "Newcomer tutorial":
 
@@ -923,7 +925,7 @@ Fix what's wrong, each fix its own commit.
 
 `COLLABORATORS.md`: a progress-log row at the top, dated 2026-12-08, saying what changed, that the cut-outs are Johnfranz's demo clothes (his choice), how it was checked, and the test counts.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add CLAUDE.md COLLABORATORS.md openspec/changes/landing-desktop/tasks.md
