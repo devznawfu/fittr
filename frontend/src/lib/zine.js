@@ -29,6 +29,20 @@ export const CATEGORY_TABS = [
   { id: "accessories", label: "Extras" },
 ];
 
+// The closet's "+ Add a piece" tile opens the camera on the type that matches
+// the open tab, where there is exactly one (Bottoms could be pants, shorts or
+// a skirt, so it goes to the picker). Keys are capture types (CLAUDE.md 10.1).
+const TAB_CAPTURE_TYPE = {
+  upperwear: "top",
+  outerwear: "jacket",
+  footwear: "shoes",
+};
+
+export function addPieceHref(tabId) {
+  const type = TAB_CAPTURE_TYPE[tabId];
+  return type ? `/wardrobe/upload?type=${type}` : "/wardrobe/upload";
+}
+
 export const CATEGORY_LABEL = {
   upperwear: "Top",
   outerwear: "Layer",

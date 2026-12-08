@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/router";
 import { itemsApi } from "../../lib/api";
 import { useAuth } from "../../hooks/useAuth";
 import ZineShell from "../../components/zine/ZineShell";
@@ -6,6 +7,7 @@ import { compressImage } from "../../lib/imageCompression";
 import TypePicker from "../../components/capture/TypePicker";
 import LiveGuide from "../../components/capture/LiveGuide";
 import ProcessingReceipt from "../../components/capture/ProcessingReceipt";
+import { CAPTURE_TYPES } from "../../lib/capture/outlines";
 import { uploadErrorMessage } from "../../lib/uploadErrors";
 
 const POLL_MS = 1500;
@@ -18,6 +20,7 @@ const POLL_MS = 1500;
  */
 export default function UploadPage() {
   const { user } = useAuth();
+  const router = useRouter();
   const [step, setStep] = useState("pick"); // pick | camera | processing
   const [captureType, setCaptureType] = useState(null);
   const [checks, setChecks] = useState(null);
@@ -30,6 +33,16 @@ export default function UploadPage() {
   // The item row this upload created (exists from the 202 on, even if the
   // job later fails), so a retake can remove it.
   const itemId = useRef(null);
+
+  // /wardrobe/upload?type=shoes (the closet's add tile) skips the picker.
+  useEffect(() => {
+    if (!router.isReady) return;
+    const preset = CAPTURE_TYPES.find((t) => t.key === router.query.type);
+    if (preset) {
+      setCaptureType(preset);
+      setStep("camera");
+    }
+  }, [router.isReady, router.query.type]);
 
   const submit = useCallback(
     async (file, capturedChecks) => {

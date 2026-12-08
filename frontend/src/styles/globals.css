@@ -378,6 +378,16 @@ html, body {
   background-size: 6px 6px;
 }
 
+/* The rack's "+ Add a piece" card: a blank polaroid with a dashed edge and an
+   ink plus (two bars, no image file). */
+.zine-polaroid.zine-add-tile { border: 2px dashed #1C1A17; padding: 7px 7px 9px; }
+.zine-add-tile-img { background-color: #DCE0D0; }
+.zine-add-plus { position: relative; width: 56px; height: 56px; }
+.zine-add-plus::before,
+.zine-add-plus::after { content: ""; position: absolute; background: #1C1A17; }
+.zine-add-plus::before { left: 25px; top: 0; width: 6px; height: 56px; }
+.zine-add-plus::after { top: 25px; left: 0; height: 6px; width: 56px; }
+
 /* Square on/off switch (YOU page). The text label is always next to it. */
 .zine-switch {
   width: 50px;

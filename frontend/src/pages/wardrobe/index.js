@@ -3,10 +3,11 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import ZineShell from "../../components/zine/ZineShell";
 import GarmentPolaroid from "../../components/zine/GarmentPolaroid";
+import AddPieceTile from "../../components/zine/AddPieceTile";
 import Notice from "../../components/zine/Notice";
 import { useAuth } from "../../hooks/useAuth";
 import { itemsApi } from "../../lib/api";
-import { CATEGORY_TABS, COLOR_HEX } from "../../lib/zine";
+import { CATEGORY_TABS, COLOR_HEX, addPieceHref } from "../../lib/zine";
 
 /**
  * CLOSET ("The Rack"): every garment as a polaroid, with category tabs, a
@@ -123,6 +124,9 @@ function Rack() {
         </p>
       ) : (
         <ul className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-6 pt-6 px-1">
+          <li>
+            <AddPieceTile href={addPieceHref(category)} />
+          </li>
           {shown.map((item, i) => (
             <li key={item.id}>
               <GarmentPolaroid item={item} index={i} />

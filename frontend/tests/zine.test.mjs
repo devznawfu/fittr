@@ -95,3 +95,12 @@ test("a closet card says when a piece is still processing or didn't take", () =>
   assert.deepEqual(cardState({ category: "footwear", wear_count: 2 }),
     { sticker: null, line: "SHOES · WORN 2×", tone: null });
 });
+
+test("the closet's add tile opens the camera on the open tab's type", async () => {
+  const { addPieceHref } = await import("../src/lib/zine.js");
+  assert.equal(addPieceHref(""), "/wardrobe/upload");
+  assert.equal(addPieceHref("footwear"), "/wardrobe/upload?type=shoes");
+  assert.equal(addPieceHref("upperwear"), "/wardrobe/upload?type=top");
+  // Bottoms could be pants, shorts or a skirt: let the user pick.
+  assert.equal(addPieceHref("lowerwear"), "/wardrobe/upload");
+});
