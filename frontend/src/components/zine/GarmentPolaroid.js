@@ -18,7 +18,7 @@ export default function GarmentPolaroid({ item, index = 0 }) {
   return (
     <Link
       href={`/wardrobe/item/${item.id}`}
-      className="zine-polaroid zine-rot hover:bg-zine-paper-light"
+      className="zine-polaroid zine-rot"
       style={{ "--r": `${angle}deg` }}
     >
       {item.needs_review ? (

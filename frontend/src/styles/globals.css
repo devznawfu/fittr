@@ -492,3 +492,55 @@ html, body {
 .zine-reel-lock:active { transform: scale(0.9); }
 .zine-reel-lock:focus-visible { outline: 2px solid #2747C9; outline-offset: -4px; }
 .zine-reel.is-locked .zine-reel-piece { filter: none !important; }
+
+/* ---- Hover and press states ----------------------------------------------
+   One language for everything you can tap: it lifts toward you on hover (the
+   hard ink shadow grows, never a blur) and presses flat when tapped. Text
+   links and list rows get a mustard highlighter stroke instead of a lift.
+   Hover styles only apply on devices that can hover, so a tap on a phone
+   never leaves something stuck "lifted". Reduced motion turns the movement
+   off (transitions are off; the colour change still shows). */
+.zine-tab,
+.zine-polaroid,
+.zine-swatch-dot,
+a.zine-row,
+button.zine-row,
+.zine-switch {
+  transition: transform 120ms ease-out, background-color 120ms ease-out, box-shadow 120ms ease-out, translate 120ms ease-out, scale 120ms ease-out;
+}
+a.zine-row > span[aria-hidden="true"]:last-child { display: inline-block; transition: translate 120ms ease-out; }
+
+@media (hover: hover) {
+  /* Buttons: lift up-left, shadow grows from 4px to 6px. */
+  .zine .zine-btn:not(:disabled):hover { transform: translate(-1px, -1px); box-shadow: 6px 6px 0 0 #1C1A17 !important; }
+  .zine .zine-btn-paper:not(:disabled):hover { background: #F7F2E6; }
+  .zine .zine-btn-primary:not(:disabled):hover { background: #B03420; }
+
+  /* Folder tabs: the unselected ones pull up a little. */
+  .zine-tab:not([aria-pressed="true"]):not([aria-current="page"]):hover { background: #FFFDF7; translate: 0 -2px; }
+
+  /* Rack polaroids: picked up off the pile, straightened, with a hard shadow. */
+  .zine .zine-polaroid:hover { transform: translate(0, -3px); box-shadow: 3px 3px 0 0 #1C1A17 !important; }
+
+  /* List rows that go somewhere: highlighter wash, the arrow nudges on. */
+  a.zine-row:hover,
+  button.zine-row:hover { background: rgba(232, 181, 58, 0.22); }
+  a.zine-row:hover > span[aria-hidden="true"]:last-child { translate: 4px 0; }
+
+  /* Plain text links inside a page: a highlighter stroke under the words. */
+  .zine main a:not([class]):hover,
+  .zine main a.zine-link:hover {
+    background-image: linear-gradient(transparent 60%, rgba(232, 181, 58, 0.6) 60%);
+  }
+
+  .zine-swatch:hover .zine-swatch-dot { scale: 1.12; }
+  .zine-switch:hover { box-shadow: 2px 2px 0 0 #1C1A17 !important; }
+}
+
+/* Press: everything settles flat under the finger. */
+.zine .zine-polaroid:active { transform: translate(1px, 1px); box-shadow: none !important; }
+.zine-tab:active { translate: 0 1px; }
+a.zine-row:active,
+button.zine-row:active { background: rgba(232, 181, 58, 0.4); }
+.zine-swatch:active .zine-swatch-dot { scale: 0.92; }
+.zine-switch:active { translate: 1px 1px; }
