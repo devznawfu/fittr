@@ -29,6 +29,10 @@ class OutfitFeedbackSchema(BaseModel):
     action: Literal["accept", "reject", "worn"]
     feedback_notes: Optional[str] = Field(None, max_length=1000)
 
+class OutfitRenameSchema(BaseModel):
+    # The user's own name for an outfit; blank or null clears it.
+    custom_name: Optional[str] = Field(None, max_length=60)
+
 class OutfitFavoriteSchema(BaseModel):
     is_favorite: Optional[bool] = None
 

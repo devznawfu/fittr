@@ -118,3 +118,11 @@ test("closet tabs split accessories into headwear and the rest", async () => {
   assert.equal(cardMeta(cap), "HEADWEAR · NEW");
   assert.equal(addPieceHref("headwear"), "/wardrobe/upload?type=cap");
 });
+
+test("an outfit's title: the user's name, else its pieces", async () => {
+  const { outfitTitle } = await import("../src/lib/zine.js");
+  const items = [{ slot: "top", color: "navy", subcategory: "t-shirt" }];
+  assert.equal(outfitTitle({ custom_name: "Rainy Monday", items }), "Rainy Monday");
+  assert.equal(outfitTitle({ custom_name: null, items }), "navy t-shirt");
+  assert.equal(outfitTitle({ items: [], name: "Casual navy Look" }), "Casual navy Look");
+});

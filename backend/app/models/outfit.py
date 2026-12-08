@@ -37,6 +37,9 @@ class Outfit(db.Model):
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
 
     name: Mapped[str] = mapped_column(String(120), default="Suggested Outfit")
+    # A name the user gave the outfit (PATCH /api/outfits/<id>). NULL = none:
+    # the screens then describe it by its pieces. Added on startup to old tables.
+    custom_name: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     weather_context: Mapped[dict] = mapped_column(JSON, default=dict)
     occasion: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     # Section 8 score of the winning combination, and its breakdown (color,
@@ -78,6 +81,7 @@ class Outfit(db.Model):
             "id": self.id,
             "user_id": self.user_id,
             "name": self.name,
+            "custom_name": self.custom_name,
             "item_ids": self.item_ids,
             "items": resolved_items,
             "score": self.score,

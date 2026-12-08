@@ -302,6 +302,11 @@ export function outfitNames(items) {
     .join(", ");
 }
 
+/** An outfit's title: the user's own name, else its pieces, else the API name. */
+export function outfitTitle(outfit) {
+  return outfit?.custom_name || outfitNames(outfit?.items || []) || outfit?.name || "";
+}
+
 // Uploads without a name get the API default; show what it is instead.
 // Capture-type labels too ("Top"): the API names pieces from their tags now,
 // but an old row can still carry one until the startup backfill runs.

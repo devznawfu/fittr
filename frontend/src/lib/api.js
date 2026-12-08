@@ -252,6 +252,13 @@ export const outfitsApi = {
 
   getOutfit: (id) => apiRequest(`/api/outfits/${id}`),
 
+  // The user's own name for an outfit; "" or null clears it.
+  renameOutfit: (id, custom_name) =>
+    apiRequest(`/api/outfits/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ custom_name }),
+    }),
+
   submitFeedback: (id, status, feedback_notes = "") =>
     apiRequest(`/api/outfits/${id}/feedback`, {
       method: "POST",
