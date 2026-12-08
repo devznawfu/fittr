@@ -47,9 +47,9 @@
 - Create: `frontend/public/landing/*.webp` (generated)
 
 **Interfaces:**
-- Produces: `/landing/navy-tee.webp`, `black-polo`, `cream-graphic-tee`, `light-jeans`, `black-jeans`, `white-sneakers`, `green-sneakers`, `navy-cap`, `black-cap` (cut-outs, transparent) and `/landing/navy-tee-photo.webp` (the raw photo, 3:4). The script prints each piece's real tags; Task 2 copies the navy tee's into `TAGGED`.
+- Produces: `/landing/navy-tee.webp`, `black-polo`, `cream-graphic-tee`, `light-jeans`, `black-jeans`, `black-canvas`, `green-sneakers`, `navy-cap`, `black-cap` (cut-outs, transparent) and `/landing/navy-tee-photo.webp` (the raw photo, 3:4). The script prints each piece's real tags; Task 2 copies the navy tee's into `TAGGED`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 # backend/tests/test_landing_assets.py
@@ -95,12 +95,12 @@ def test_crop_portrait_never_enlarges():
     assert img.size == (150, 200)
 ```
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `cd backend && .venv\Scripts\python -m pytest tests/test_landing_assets.py -v`
 Expected: FAIL / ERROR, `landing_assets.py` does not exist.
 
-- [ ] **Step 3: Write the script**
+- [x] **Step 3: Write the script**
 
 ```python
 # backend/scripts/landing_assets.py
@@ -129,7 +129,7 @@ PIECES = {  # output name: (photo under --photos, capture type)
     "cream-graphic-tee": ("top/cream-graphic-tee.jpeg", "top"),
     "light-jeans": ("pants/light-jeans.jpeg", "pants"),
     "black-jeans": ("pants/black-jeans.jpeg", "pants"),
-    "white-sneakers": ("shoes/white-sneakers.jpeg", "shoes"),
+    "black-canvas": ("shoes/black-canvas.jpeg", "shoes"),  # white-sneakers: white on white, mask has holes
     "green-sneakers": ("shoes/green-sneakers.jpeg", "shoes"),
     "navy-cap": ("cap/navy-cap.jpeg", "cap"),
     "black-cap": ("cap/black-cap.jpeg", "cap"),
@@ -212,17 +212,19 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `cd backend && .venv\Scripts\python -m pytest tests/test_landing_assets.py -v`
 Expected: 4 passed.
 
-- [ ] **Step 5: Make the images**
+- [x] **Step 5: Make the images**
 
 Run: `cd backend && .venv\Scripts\python scripts/landing_assets.py --photos demo_photos --out ../frontend/public/landing`
 Expected: 10 lines, one per image, ending `total: ... KB (budget 300 KB)` under 300. Note the navy tee's printed tags (for Task 2). Open two or three of the WebP files and look at them: clean cut-outs, transparent background, nothing cropped off.
 
-- [ ] **Step 6: Commit**
+Done 2026-12-08, with three changes found by looking at the images: white-sneakers (white on white) came out with holes in its mask, so the look uses black-canvas; the script now refuses a cut-out the models flagged for review; and `drop_islands` clears loose specks (the black cap's brim) after the resize, finding shapes on solid pixels so faint halos don't join them (2 more tests). Total 92 KB.
+
+- [x] **Step 6: Commit**
 
 ```bash
 git add backend/scripts/landing_assets.py backend/tests/test_landing_assets.py frontend/public/landing
@@ -337,7 +339,7 @@ export const LOOK = [
   { slot: "cap", src: img("navy-cap"), h: 40 },
   { slot: "top", src: img("navy-tee"), h: 112 },
   { slot: "bottom", src: img("light-jeans"), h: 150 },
-  { slot: "shoes", src: img("white-sneakers"), h: 36 },
+  { slot: "shoes", src: img("black-canvas"), h: 36 },
 ];
 
 // What each reel spins past before it stops on the look's piece.

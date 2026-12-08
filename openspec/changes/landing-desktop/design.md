@@ -35,7 +35,7 @@
 - `backend/scripts/landing_assets.py`: runs the demo photos through the real
   CV pipeline (SAM2 + OpenFashionCLIP) and writes the cut-outs as WebP, max
   360 px tall; plus the raw navy tee for scene 1 (max 480 px). Pieces: the
-  final look (navy tee, light jeans, white sneakers, navy cap) and a few for
+  final look (navy tee, light jeans, black canvas sneakers, navy cap) and a few for
   the reels to pass (black polo, cream graphic tee, black jeans, green
   sneakers, black cap). Budget: under 300 KB in all. The demo photos stay
   git-ignored; only the small outputs are committed.
