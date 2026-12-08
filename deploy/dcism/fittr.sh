@@ -7,6 +7,7 @@
 #   fittr.sh update    pull the latest code, rebuild, restart
 #   fittr.sh cron      keep fittr up: start after a reboot, check every 5 minutes
 #   fittr.sh flask ... run a backend command, e.g. fittr.sh flask demo-seed --help
+#   fittr.sh preflight [--email YOU@gmail.com]   before a demo: is everything ready?
 #   fittr.sh ensure    (cron uses this) start whatever has stopped
 #
 # The code is this git checkout. Everything that must survive an update lives
@@ -349,6 +350,15 @@ cmd_flask() {
   cd "$BACKEND" && exec "$VENV/bin/flask" --app run "$@"
 }
 
+cmd_preflight() {
+  # The site from outside first, then every service the API depends on
+  # (docs/DEMO.md, "30 minutes before").
+  cmd_status
+  say ""
+  load_env
+  cd "$BACKEND" && "$VENV/bin/flask" --app run preflight "$@"
+}
+
 case "${1:-}" in
   setup)   cmd_setup ;;
   models)  cmd_models ;;
@@ -362,5 +372,6 @@ case "${1:-}" in
   cron)    cmd_cron ;;
   ensure)  cmd_ensure ;;
   flask)   shift; cmd_flask "$@" ;;
+  preflight) shift; cmd_preflight "$@" ;;
   *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
