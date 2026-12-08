@@ -21,7 +21,19 @@ def make_celery(app_name=__name__):
         timezone="UTC",
         enable_utc=True,
         task_track_started=True,
+        # Job state lives in async_jobs, never in Celery results; not storing them
+        # also keeps a dead Redis from stalling each publish on the result store.
+        task_ignore_result=True,
         task_time_limit=300,  # 5 min max for CV segmentation
+        # Fail fast when Redis is down: by default kombu keeps retrying the
+        # broker (measured: 64 s per upload), which froze the request.
+        # dispatch() then runs the job in the local pool instead.
+        broker_connection_timeout=1,
+        task_publish_retry=False,
+        broker_transport_options={"socket_connect_timeout": 1, "socket_timeout": 2,
+                                  "max_retries": 0},
+        redis_socket_connect_timeout=1,
+        redis_socket_timeout=2,
     )
 
     return celery

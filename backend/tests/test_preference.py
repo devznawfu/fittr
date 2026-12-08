@@ -107,3 +107,46 @@ def test_dispatch_falls_back_to_the_thread_pool(app):
         app.config.update(TESTING=True, USE_CELERY=False)
     assert mode == "thread"
     assert done.wait(2)
+
+
+def test_a_dead_broker_fails_fast(monkeypatch):
+    """Redis down: publishing must fail in seconds, not after kombu's default
+    retries (measured 64 s per upload before), so dispatch can fall back."""
+    import time
+    from app.tasks.celery_app import make_celery
+    monkeypatch.setenv("CELERY_BROKER_URL", "redis://127.0.0.1:1/0")
+    monkeypatch.setenv("CELERY_RESULT_BACKEND", "redis://127.0.0.1:1/0")
+    celery = make_celery("dead-broker-test")
+
+    @celery.task(name="dead_broker_probe")
+    def probe():
+        return None
+
+    started = time.monotonic()
+    with pytest.raises(Exception):
+        probe.delay()
+    assert time.monotonic() - started < 5
+
+
+def test_after_a_broker_failure_dispatch_skips_celery_for_a_while(app, monkeypatch):
+    from app.tasks import dispatch as dispatch_mod
+    calls = []
+
+    class BrokenTask:
+        def delay(self, *args):
+            calls.append(args)
+            raise ConnectionError("no broker")
+
+    clock = [1000.0]
+    monkeypatch.setattr(dispatch_mod.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(dispatch_mod, "_broker_down_until", 0.0)
+    app.config.update(TESTING=False, USE_CELERY=True)
+    try:
+        assert dispatch(BrokenTask(), lambda *a: None, "u1", app=app) == "thread"
+        assert dispatch(BrokenTask(), lambda *a: None, "u2", app=app) == "thread"
+        assert len(calls) == 1  # the second one didn't wait on the dead broker
+        clock[0] += dispatch_mod.BROKER_RETRY_SECONDS + 1
+        assert dispatch(BrokenTask(), lambda *a: None, "u3", app=app) == "thread"
+        assert len(calls) == 2  # tried again once the window passed
+    finally:
+        app.config.update(TESTING=True, USE_CELERY=False)
