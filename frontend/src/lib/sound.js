@@ -7,6 +7,7 @@ import { soundOn } from "./motion.js";
 //   flick  paper page turning (Next issue)
 //   thud   rubber stamp landing (score seal, Wear it)
 //   print  receipt printer chatter (score receipt)
+//   tick   a reel notch passing the pay line (issue reels)
 
 const PEAK = 0.12; // loudest any sound gets (0..1)
 let ctx = null;
@@ -74,6 +75,18 @@ const SOUNDS = {
     click.connect(low);
     click.start(t);
     click.stop(t + 0.05);
+  },
+  tick(ac, t) {
+    // One reel notch passing the pay line: a tiny filtered click.
+    const click = noise(ac, 0.02);
+    const band = ac.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = 3200;
+    band.Q.value = 2;
+    band.connect(envelope(ac, t, 0.001, 0.004, 0.012, PEAK * 0.3));
+    click.connect(band);
+    click.start(t);
+    click.stop(t + 0.025);
   },
   print(ac, t, lines = 6) {
     // Dot-matrix ticks, one burst per receipt line.
