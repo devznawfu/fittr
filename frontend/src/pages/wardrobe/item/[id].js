@@ -129,7 +129,17 @@ function ItemSheet({ id }) {
         />
       </div>
 
-      {item.needs_review && (
+      {item.status === "processing" && (
+        <p className="mt-4 px-2.5 py-2 bg-zine-mustard border-2 border-zine-ink text-xs leading-snug">
+          ● Still being tagged. It joins your outfits when it&apos;s done.
+        </p>
+      )}
+      {item.status === "failed" && (
+        <p className="mt-4 px-2.5 py-2 bg-zine-mustard border-2 border-zine-ink text-xs leading-snug">
+          ● This photo didn&apos;t take, so it stays out of your outfits. Remove it below and shoot it again.
+        </p>
+      )}
+      {item.status !== "failed" && item.status !== "processing" && item.needs_review && (
         <p className="mt-4 px-2.5 py-2 bg-zine-mustard border-2 border-zine-ink text-xs leading-snug">
           ● fittr wasn&apos;t sure about this one
           {item.cv_backend !== "sam2+openfashionclip" && " (the stand-in tagged it)"}. Stamp the right type and save:

@@ -156,7 +156,8 @@ def create_app(config_class=Config):
 
         # Every model must be imported before create_all() reads the metadata.
         from app.models import outfit as _outfit_models, preference as _preference_models  # noqa: F401
-        from app.core.migrations import backfill_placeholder_names, ensure_vector_index, migrate_outfit_item_ids
+        from app.core.migrations import (backfill_item_status, backfill_placeholder_names, ensure_vector_index,
+                                         migrate_outfit_item_ids)
 
         if "postgresql" in app.config.get("SQLALCHEMY_DATABASE_URI", ""):
             # Several processes start at once (gunicorn workers, the Celery worker)
@@ -171,6 +172,7 @@ def create_app(config_class=Config):
                 _add_missing_columns(conn, app.logger)
                 migrated_users = migrate_outfit_item_ids(conn, app.logger)
                 backfill_placeholder_names(conn, app.logger)
+                backfill_item_status(conn, app.logger)
                 ensure_vector_index(conn, app.logger)
         else:
             db.create_all()
@@ -178,6 +180,7 @@ def create_app(config_class=Config):
                 _add_missing_columns(conn, app.logger)
                 migrated_users = migrate_outfit_item_ids(conn, app.logger)
                 backfill_placeholder_names(conn, app.logger)
+                backfill_item_status(conn, app.logger)
 
         if migrated_users:
             from app.tasks.preference import recompute_preference_vector

@@ -426,7 +426,7 @@ class OutfitRecommendationEngine:
                    now: Optional[datetime] = None) -> Dict[str, Any]:
         """The section 8 score of a look the user built themselves (read only)."""
         now = now or datetime.now(timezone.utc)
-        items = Item.query.filter_by(user_id=user_id).all()
+        items = Item.ready_for(user_id).all()
         ctx, _, cold_start, _ = cls._context(user_id, items, weather, now, chosen_by_user=True)
         result = score_combination(pieces, ctx)
         metrics = {k: round(v, 3) if isinstance(v, float) else v for k, v in result.items()}
@@ -446,7 +446,7 @@ class OutfitRecommendationEngine:
         engine picks the other slots around the locked pieces."""
         locked = locked or {}
         now = now or datetime.now(timezone.utc)
-        items = Item.query.filter_by(user_id=user_id).order_by(Item.created_at.asc()).all()
+        items = Item.ready_for(user_id).order_by(Item.created_at.asc()).all()
         by_slot: Dict[str, List[Item]] = {slot: [] for slot in SLOTS}
         for item in items:
             by_slot[slot_for_category(item.category)].append(item)

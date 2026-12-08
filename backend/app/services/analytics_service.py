@@ -30,7 +30,7 @@ class WardrobeAnalyticsService:
 
     def get_wardrobe_analytics(self, user_id: str, days_window: int = 30) -> Dict[str, Any]:
         now_ts = datetime.now(timezone.utc)
-        items = Item.query.filter_by(user_id=user_id).all()
+        items = Item.ready_for(user_id).all()
         total_items = len(items)
 
         def _to_utc(dt: Optional[datetime]) -> Optional[datetime]:

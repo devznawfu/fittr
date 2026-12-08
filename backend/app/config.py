@@ -71,6 +71,9 @@ class Config:
     ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
     # Most garments one account may hold (keeps one user from filling the disk).
     MAX_ITEMS_PER_USER = int(os.getenv("MAX_ITEMS_PER_USER") or 300)
+    # A CV job nobody has touched for this long is failed when polled (worker
+    # down, or the API restarted mid-job); the raw photo is kept.
+    JOB_STALE_MINUTES = int(os.getenv("JOB_STALE_MINUTES") or 15)
     MIN_IMAGE_DIMENSION = 150
     MAX_IMAGE_DIMENSION = 6000
 

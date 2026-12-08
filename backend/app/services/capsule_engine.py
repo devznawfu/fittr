@@ -60,7 +60,7 @@ class CapsuleEngine:
         needs_outerwear = (min_temp < 14.0) or has_rain
 
         # 2. Fetch user's active garments
-        all_items = Item.query.filter_by(user_id=user_id).all()
+        all_items = Item.ready_for(user_id).all()
         if not all_items:
             return None
 

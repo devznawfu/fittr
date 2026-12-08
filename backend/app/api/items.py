@@ -1,8 +1,9 @@
 import io
 import uuid
+from datetime import datetime, timedelta, timezone
 from flask import Blueprint, request, jsonify, g, send_file, current_app
 from app.models.base import db
-from app.models.item import Item, VALID_CATEGORIES
+from app.models.item import FAILED, PROCESSING, Item, VALID_CATEGORIES
 from app.models.job import AsyncJob
 from app.models.outfit import OutfitItem
 from app.core.middleware import jwt_required, validate_request, rate_limit, validate_image_upload, audit_log
@@ -92,7 +93,8 @@ def upload_item():
         color=color,
         raw_image_key=raw_key,
         capture_type=capture.capture_type if capture else None,
-        needs_review=bool(capture and capture.needs_review)
+        needs_review=bool(capture and capture.needs_review),
+        status=PROCESSING,
     )
     db.session.add(item)
 
@@ -119,6 +121,32 @@ def upload_item():
         "status": "queued"
     }), 202
 
+def expire_if_stale(job: AsyncJob) -> None:
+    """A job nobody has touched for JOB_STALE_MINUTES (worker down, or the API
+    restarted mid-job in thread-pool mode) is failed, so the client stops
+    polling with a reason instead of spinning forever. If the worker finishes
+    it after all, the pipeline still marks it completed and the piece ready."""
+    if job.status not in ("queued", "processing"):
+        return
+    minutes = int(current_app.config.get("JOB_STALE_MINUTES") or 15)
+    touched = job.updated_at or job.created_at
+    if touched is None:
+        return
+    if touched.tzinfo is None:  # SQLite hands back naive UTC
+        touched = touched.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) - touched < timedelta(minutes=minutes):
+        return
+    job.status = "failed"
+    job.error_message = (f"The garment processor didn't finish within {minutes} minutes (it may have "
+                         "restarted). Your photo is kept: delete this piece and shoot it again.")
+    job.current_step = "Stopped: the processor didn't answer"
+    item = Item.query.filter_by(id=job.item_id, user_id=job.user_id).first() if job.item_id else None
+    if item and item.status == PROCESSING:
+        item.status = FAILED
+    db.session.commit()
+    audit_log("cv_job_expired", job.user_id, {"job_id": job.id, "item_id": job.item_id})
+
+
 @items_bp.route("/jobs/<job_id>", methods=["GET"])
 @jwt_required
 def get_job_status(job_id: str):
@@ -135,6 +163,7 @@ def get_job_status(job_id: str):
             }
         }), 404
 
+    expire_if_stale(job)
     resp = job.to_dict()
     if job.item_id:
         item = Item.query.filter_by(id=job.item_id, user_id=g.user_id).first()

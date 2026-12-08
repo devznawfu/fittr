@@ -140,6 +140,18 @@ export function cardMeta(item) {
   return `${kind} · ${worn > 0 ? `worn ${worn}×` : "new"}`.toUpperCase();
 }
 
+/**
+ * What a closet card says about a piece: a sticker (or none), the line under
+ * the name and its tone. Words always carry the state, never color alone.
+ * items.status: processing -> ready | failed (CLAUDE.md section 5).
+ */
+export function cardState(item) {
+  if (item?.status === "processing") return { sticker: "PROCESSING", line: "BEING TAGGED...", tone: "wait" };
+  if (item?.status === "failed") return { sticker: "DIDN'T TAKE", line: "DELETE AND SHOOT AGAIN", tone: "alert" };
+  if (item?.needs_review) return { sticker: "CHECK ME?", line: "CHECK THE TAGS", tone: "alert" };
+  return { sticker: null, line: cardMeta(item), tone: null };
+}
+
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const pad = (n) => String(n).padStart(2, "0");
 

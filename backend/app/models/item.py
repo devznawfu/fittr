@@ -10,6 +10,11 @@ def utc_now():
 
 VALID_CATEGORIES = {"upperwear", "lowerwear", "footwear", "outerwear", "accessories"}
 
+# CLAUDE.md section 5: an upload is `processing` until the CV pipeline ends it
+# as `ready` or `failed`. Only ready pieces have a cut-out and an embedding,
+# so only they are ever dressed (engine, reels, capsule planner).
+PROCESSING, READY, FAILED = "processing", "ready", "failed"
+
 class Item(db.Model):
     __tablename__ = "items"
 
@@ -46,6 +51,10 @@ class Item(db.Model):
     # came through the capture flow; NULL for a plain upload.
     capture_type: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
 
+    # processing | ready | failed. Nullable only so the startup schema step can
+    # add it to an existing table; backfill_item_status() fills old rows.
+    status: Mapped[Optional[str]] = mapped_column(String(20), default=READY, index=True, nullable=True)
+
     # Needs review flag (indicated by status dot in wardrobe grid)
     needs_review: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
 
@@ -75,6 +84,11 @@ class Item(db.Model):
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
+
+    @classmethod
+    def ready_for(cls, user_id: str):
+        """The user's pieces that can be dressed (tagged, cut out, embedded)."""
+        return cls.query.filter_by(user_id=user_id, status=READY)
 
     def to_dict(self, get_signed_url_fn=None) -> dict:
         raw_url = None
@@ -108,6 +122,7 @@ class Item(db.Model):
             "cv_backend": self.cv_backend or "heuristic",
             "capture_type": self.capture_type,
             "needs_review": self.needs_review,
+            "status": self.status or READY,
             "wear_count": self.wear_count or 0,
             "last_worn_at": self.last_worn_at.isoformat() if self.last_worn_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,

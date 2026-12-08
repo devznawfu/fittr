@@ -2,7 +2,7 @@ from flask import Blueprint, request, jsonify, g
 from sqlalchemy.exc import IntegrityError
 from app.services.weather_service import WeatherError, get_current_weather, resolve_location
 from app.models.base import db
-from app.models.item import Item
+from app.models.item import PROCESSING, READY, Item
 from app.models.outfit import ACTION_TO_STATUS, Outfit, OutfitFeedback, OutfitItem, slot_for_category
 from app.models.capsule import Capsule
 from app.core.middleware import jwt_required, validate_request, audit_log, rate_limit
@@ -37,6 +37,10 @@ def resolve_line(slots_to_ids, user_id):
         item = Item.query.filter_by(id=item_id, user_id=user_id).first()
         if not item:
             return None, (jsonify({"error": {"code": "ITEM_NOT_FOUND", "message": "Item not found."}}), 404)
+        if (item.status or READY) != READY:
+            state = "is still being processed" if item.status == PROCESSING else "couldn't be processed"
+            return None, (jsonify({"error": {"code": "VALIDATION_ERROR",
+                                             "message": f"{item.name} {state}."}}), 400)
         if slot_for_category(item.category) != slot:
             return None, (jsonify({"error": {"code": "VALIDATION_ERROR",
                                              "message": f"{item.name} doesn't go in the {slot} slot."}}), 400)

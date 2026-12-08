@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 
 import {
   cardMeta,
+  cardState,
   headToToe,
   isSameLocalDay,
   issueDate,
@@ -82,4 +83,15 @@ test("unnamed pieces are called by what they are", async () => {
   assert.equal(displayName({ name: "New Garment", color: "navy", subcategory: "cap" }), "navy cap");
   assert.equal(displayName({ name: "", color: "red", category: "footwear" }), "red shoes");
   assert.equal(displayName({ name: "Lucky socks", color: "red" }), "Lucky socks");
+});
+
+test("a closet card says when a piece is still processing or didn't take", () => {
+  assert.deepEqual(cardState({ status: "processing", category: "upperwear" }),
+    { sticker: "PROCESSING", line: "BEING TAGGED...", tone: "wait" });
+  assert.deepEqual(cardState({ status: "failed", needs_review: true }),
+    { sticker: "DIDN'T TAKE", line: "DELETE AND SHOOT AGAIN", tone: "alert" });
+  assert.deepEqual(cardState({ status: "ready", needs_review: true }),
+    { sticker: "CHECK ME?", line: "CHECK THE TAGS", tone: "alert" });
+  assert.deepEqual(cardState({ category: "footwear", wear_count: 2 }),
+    { sticker: null, line: "SHOES · WORN 2×", tone: null });
 });

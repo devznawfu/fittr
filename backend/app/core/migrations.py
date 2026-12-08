@@ -105,3 +105,25 @@ def backfill_placeholder_names(conn, logger) -> int:
     if renamed:
         logger.info(f"Data: named {renamed} garments from their tags (were placeholders)")
     return renamed
+
+
+def backfill_item_status(conn, logger) -> int:
+    """Give rows from before items.status one (CLAUDE.md section 5): a cut-out
+    means ready; otherwise the latest job decides (failed -> failed, anything
+    else -> processing, which a stale job then fails when polled). Only NULL
+    rows are touched, so it is safe to run on every start."""
+    if "items" not in inspect(conn).get_table_names():
+        return 0
+    rows = conn.execute(text("SELECT id, processed_image_key FROM items WHERE status IS NULL")).fetchall()
+    for row in rows:
+        if row.processed_image_key:
+            status = "ready"
+        else:
+            last = conn.execute(text(
+                "SELECT status FROM async_jobs WHERE item_id = :i ORDER BY created_at DESC LIMIT 1"
+            ), {"i": row.id}).scalar()
+            status = "failed" if last == "failed" else "processing"
+        conn.execute(text("UPDATE items SET status = :s WHERE id = :i"), {"s": status, "i": row.id})
+    if rows:
+        logger.info(f"Data: set items.status on {len(rows)} older garments")
+    return len(rows)

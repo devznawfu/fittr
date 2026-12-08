@@ -128,7 +128,7 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
     from flask import current_app
 
     from app.models.base import db
-    from app.models.item import VALID_CATEGORIES, Item
+    from app.models.item import FAILED, READY, VALID_CATEGORIES, Item
     from app.models.job import AsyncJob
 
     def run_with_db():
@@ -173,6 +173,7 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
             item.embedding = result.embedding
             item.cv_backend = result.backend
             item.needs_review = bool(result.needs_review or item.needs_review)
+            item.status = READY
 
             job.progress = 100
             job.current_step = ("Garment analysis completed" if result.backend == cv_backend.MODELS
@@ -203,8 +204,11 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
                 if failed_job:
                     failed_job.status = "failed"
                     failed_job.error_message = str(e)
-                    failed_job.current_step = f"Failed during analysis: {str(e)[:100]}"
-                    db.session.commit()
+                    failed_job.current_step = f"Failed during analysis: {str(e)[:70]}"
+                failed_item = db.session.get(Item, item_id)
+                if failed_item and failed_item.status != READY:
+                    failed_item.status = FAILED
+                db.session.commit()
             except Exception as persist_err:
                 logger.error(f"Could not persist failure state for job {job_id}: {persist_err}")
 
