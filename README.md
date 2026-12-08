@@ -69,7 +69,7 @@ The recommender is **rule-based on purpose** (no model is trained), in four step
    `0.40 × color harmony + 0.30 × weather fit + 0.30 × your taste − rejected pairs − recently shown`
 4. **Learn:** **Wear it** (accept) and **Wore it** feed your taste vector, a running average of the pieces you kept (worn counts 1.5×), updated in the background. **Not for me** never touches the vector; it makes that pair of pieces less likely, and the penalty halves every 30 days.
 
-The details are in [CLAUDE.md](CLAUDE.md) section 8. The research behind each rule, and its limits, are in `openspec/changes/recommender-to-spec/design.md`.
+The details are in [CLAUDE.md](CLAUDE.md) section 8. The research behind each rule, and its limits, are in `openspec/changes/archive/2026-12-06-recommender-to-spec/design.md`.
 
 ### What the AI does (and doesn't)
 

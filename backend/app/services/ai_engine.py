@@ -8,7 +8,7 @@ top of pgvector similarity.
   4. best + breakdown     -> OutfitRecommendationEngine.generate_outfit()
 
 The weights and thresholds are hand-set; see
-openspec/changes/recommender-to-spec/design.md, "Basis and limits".
+openspec/changes/archive/2026-12-06-recommender-to-spec/design.md, "Basis and limits".
 """
 import math
 from dataclasses import dataclass, field

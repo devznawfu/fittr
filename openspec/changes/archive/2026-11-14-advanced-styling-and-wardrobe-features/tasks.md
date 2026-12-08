@@ -1,5 +1,8 @@
 # Tasks
 
+> **Archived 2026-12-08 (Phase 7).** Built in the initial scaffold: the capsule planner (`POST /api/outfits/capsule`, `pages/capsule`), closet stats (`GET /api/analytics/wardrobe`, `pages/analytics.js`), the extra colour rules and the time-decayed feedback, all covered by the backend tests. The boxes below were never ticked at the time.
+
+
 ## 1. Data Model & Backend Foundations
 
 - [x] 1.1 Add `wear_count` and `last_worn_at` columns to `Item` model, update wear-recording logic in `POST /api/outfits/<id>/feedback`, and verify model migrations with test suite.

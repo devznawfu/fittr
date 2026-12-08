@@ -1,5 +1,5 @@
 """A stand-in vector is never compared with an OpenFashionCLIP vector
-(openspec/changes/real-cv-models/design.md, "Vector spaces")."""
+(openspec/changes/archive/2026-12-06-real-cv-models/design.md, "Vector spaces")."""
 import pytest
 
 from app.cv.backend import HEURISTIC, MODELS

@@ -1,4 +1,4 @@
-"""Flask CLI commands for the CV models (openspec/changes/real-cv-models).
+"""Flask CLI commands for the CV models (openspec/changes/archive/2026-12-06-real-cv-models).
 
     flask --app run cv-download            download SAM2 + OpenFashionCLIP weights
     flask --app run cv-status              which backend uploads will use, and why

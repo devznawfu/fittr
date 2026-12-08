@@ -4,7 +4,7 @@ Runs in the Celery worker (or the local pool). Real models: SAM2 cut-out,
 k-means colors, OpenFashionCLIP zero-shot tags + embedding, weather lookup.
 When CV_BACKEND=auto and the models can't run, the labelled heuristic stand-in
 does the job instead, and the item says so (cv_backend, needs_review, the job's
-step text). See openspec/changes/real-cv-models/design.md."""
+step text). See openspec/changes/archive/2026-12-06-real-cv-models/design.md."""
 import io
 import logging
 from dataclasses import dataclass, field

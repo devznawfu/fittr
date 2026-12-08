@@ -8,7 +8,7 @@
 
 **Tech Stack:** Flask 3, SQLAlchemy 2.0.38, Flask-SQLAlchemy 3.1.1, pgvector 0.3.6 (Python) / pgvector extension in `pgvector/pgvector:pg16`, psycopg2, Celery + Redis, pytest; Next.js frontend.
 
-**Spec:** `openspec/changes/recommender-to-spec/` (`proposal.md`, `design.md`, `specs/recommender/spec.md`). CLAUDE.md sections 5, 6, 8.
+**Spec:** `openspec/changes/archive/2026-12-06-recommender-to-spec/` (`proposal.md`, `design.md`, `specs/recommender/spec.md`). CLAUDE.md sections 5, 6, 8.
 
 ## Global Constraints
 
@@ -1462,7 +1462,7 @@ top of pgvector similarity.
   4. best + breakdown     -> OutfitRecommendationEngine.generate_outfit()
 
 The weights and thresholds are hand-set; see
-openspec/changes/recommender-to-spec/design.md, "Basis and limits".
+openspec/changes/archive/2026-12-06-recommender-to-spec/design.md, "Basis and limits".
 """
 import math
 from dataclasses import dataclass, field
@@ -1838,7 +1838,7 @@ git commit -m "feat(frontend): roulette stops sending preferred_color"
 ### Task 5: Verification and docs
 
 **Files:**
-- Modify: `CLAUDE.md` (sections 5, 8), `COLLABORATORS.md` (section 6 Q&A, section 7, progress log), `openspec/changes/recommender-to-spec/tasks.md`
+- Modify: `CLAUDE.md` (sections 5, 8), `COLLABORATORS.md` (section 6 Q&A, section 7, progress log), `openspec/changes/archive/2026-12-06-recommender-to-spec/tasks.md`
 
 - [ ] **Step 1: pgvector check.** If Docker is available: `docker compose up --build -d`, sign in, upload a few garments, generate, and compare `outfit.metrics.candidates_per_slot` and the chosen pieces with the same data on SQLite. If Docker is not available, record "pgvector query path not run against a real Postgres" in COLLABORATORS.md section 7 and in the final report.
 
@@ -1846,7 +1846,7 @@ git commit -m "feat(frontend): roulette stops sending preferred_color"
 
 - [ ] **Step 3: COLLABORATORS.md.** Problem #9 struck through and marked fixed; roadmap Phase 3 → "Done in PR (`feat/recommender-to-spec`)"; test count updated; Q&A: "Is the recommender backed by research?" pointing at `design.md` "Basis and limits"; note that `preference_similarity` compares stand-in embeddings until Phase 4; progress log entry.
 
-- [ ] **Step 4: Tick `openspec/changes/recommender-to-spec/tasks.md`.**
+- [ ] **Step 4: Tick `openspec/changes/archive/2026-12-06-recommender-to-spec/tasks.md`.**
 
 - [ ] **Step 5: Final run and commit**
 
@@ -1854,6 +1854,6 @@ Run: `cd backend && .venv/Scripts/python -m pytest -q` and `cd frontend && npm r
 Expected: both green.
 
 ```bash
-git add CLAUDE.md COLLABORATORS.md openspec/changes/recommender-to-spec/tasks.md
+git add CLAUDE.md COLLABORATORS.md openspec/changes/archive/2026-12-06-recommender-to-spec/tasks.md
 git commit -m "docs: record Phase 3 (recommender to spec); section 8 adds recent_penalty"
 ```

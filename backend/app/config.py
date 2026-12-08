@@ -89,7 +89,7 @@ class Config:
     WEATHER_API_KEY = os.getenv("WEATHER_API_KEY", "")
     WEATHER_API_PROVIDER = os.getenv("WEATHER_API_PROVIDER", "open-meteo")  # default open-meteo requires no key
 
-    # Computer vision (CLAUDE.md section 3.4, openspec/changes/real-cv-models).
+    # Computer vision (CLAUDE.md section 3.4, openspec/changes/archive/2026-12-06-real-cv-models).
     # auto: SAM2 + OpenFashionCLIP when they load, else the labelled stand-in.
     CV_BACKEND = os.getenv("CV_BACKEND", "auto").strip().lower()
     CV_MODEL_DIR = Path(os.getenv("CV_MODEL_DIR", BASE_DIR / "cv_weights"))

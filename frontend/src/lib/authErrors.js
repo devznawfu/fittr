@@ -1,5 +1,5 @@
 // Readable messages for the sign-in error codes returned by /api/auth/google*
-// (see openspec/changes/google-only-auth/design.md, "Error mapping").
+// (see openspec/changes/archive/2026-12-06-google-only-auth/design.md, "Error mapping").
 const MESSAGES = {
   GOOGLE_NOT_CONFIGURED:
     "Google sign-in isn't set up on this server yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the backend .env (see backend/.env.example).",

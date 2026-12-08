@@ -12,4 +12,4 @@
 - [x] Fix: analytics / capsule image links were unsigned (known problem #20)
 - [x] Verify: throwaway backend with real-model photos, screenshots of every
       page signed in and out, click-through of the main flows, `next build`
-- [ ] Real phone pass (hardening phase)
+- [ ] Real phone pass (moved to Phase 7, `openspec/changes/hardening/tasks.md`)
