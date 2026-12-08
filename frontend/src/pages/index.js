@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import Link from "next/link";
 import ZineShell from "../components/zine/ZineShell";
 import Notice from "../components/zine/Notice";
+import GoogleG from "../components/zine/GoogleG";
 import Walkthrough from "../components/landing/Walkthrough";
 import { useWalkthrough } from "../components/landing/useWalkthrough";
 import { useAuth } from "../hooks/useAuth";
@@ -73,6 +74,7 @@ export default function LandingPage() {
               disabled={starting || loading}
               className="zine-btn zine-btn-primary zine-btn-lg w-full lg:w-auto lg:px-10 mt-6"
             >
+              <GoogleG />
               {starting ? "Opening Google..." : "Continue with Google →"}
             </button>
           )}

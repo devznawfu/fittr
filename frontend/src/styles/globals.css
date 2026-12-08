@@ -104,6 +104,12 @@ html, body {
   min-height: 52px;
 }
 .zine-btn-paper { background: #FFFDF7; color: #1C1A17; }
+/* Google's G on the sign-in buttons: on white, as Google's branding asks. */
+.zine-google-g {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; flex-shrink: 0;
+  background: #FFFFFF; border: 2px solid #1C1A17;
+}
 .zine-btn-ink { background: #1C1A17; color: #F7F2E6; }
 
 .zine-display {

@@ -6,6 +6,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { usePrefs } from "../../lib/prefs";
 import { useUiSounds } from "../../lib/uiSound";
 import NavIcon from "./NavIcons";
+import GoogleG from "./GoogleG";
 
 // Bottom navigation: TODAY · CLOSET · + ADD · PLAN · ME (plain words, 2026-12-08).
 // Each tab is an icon; its label slides out on hover or keyboard focus, and
@@ -54,6 +55,7 @@ export function SignedOut({ what = "this page" }) {
         Sign in with Google to see {what}. Your closet and outfits belong to your account.
       </p>
       <Link href="/login" className="zine-btn zine-btn-primary w-full">
+        <GoogleG />
         Sign in with Google
       </Link>
     </section>
