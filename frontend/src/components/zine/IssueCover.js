@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import OutfitStack from "./OutfitStack";
+import IssueReels from "./IssueReels";
 import { Seal } from "./Stamps";
 import { useMotion } from "../../lib/motion";
 import { play } from "../../lib/sound";
@@ -11,6 +12,8 @@ import { issueDate, issueLabel, issueNumber, scorePercent, statusStamp } from ".
 const FX_MS = { turn: 700, calm: 220, none: 0 };
 // The seal lands just as the old page has turned away.
 const STAMP_AT = FX_MS.turn - 140;
+// With reels, the seal lands just after the last reel stops (reels.js stopTimes).
+const REEL_STAMP_AT = 900;
 
 /** The weather as a cover line, e.g. "27° & clear" / "no rain today". */
 function coverWeather(weather, temp) {
@@ -22,7 +25,7 @@ function coverWeather(weather, temp) {
   };
 }
 
-function Cover({ outfit, weather, edition, fx, stamp = false }) {
+function Cover({ outfit, weather, edition, fx, stamp = false, reels = null }) {
   const temp = useTemp();
   const logged = outfit.status && outfit.status !== "generated";
   const score = scorePercent(outfit.score);
@@ -56,19 +59,37 @@ function Cover({ outfit, weather, edition, fx, stamp = false }) {
         </div>
       )}
 
-      <OutfitStack items={outfit.items} className="mt-1" />
+      {reels ? (
+        <IssueReels
+          outfit={outfit}
+          closet={reels.closet}
+          locks={reels.locks}
+          onLock={reels.onLock}
+          onLineChange={reels.onLineChange}
+        />
+      ) : (
+        <OutfitStack items={outfit.items} className="mt-1" />
+      )}
 
       <footer className="flex items-end justify-between mt-1">
         <span className="flex flex-col items-start gap-0.5" aria-hidden="true">
           <span className="zine-barcode w-[74px] h-[22px]" />
           <span className="text-[8px] font-bold tracking-[0.2em]">{String(issueNumber(day)).padStart(6, "0")}</span>
         </span>
-        <span className={stamp ? "fx-stamp" : ""} style={stamp ? { "--stamp-delay": `${STAMP_AT}ms` } : undefined}>
-          <Seal
-            big={logged ? statusStamp(outfit.status).text : score ?? "—"}
-            caption={logged ? "logged" : "match"}
-            size={76}
-          />
+        <span
+          key={reels ? outfit.id : "seal"}
+          className={stamp || reels ? "fx-stamp" : ""}
+          style={stamp || reels ? { "--stamp-delay": `${reels ? REEL_STAMP_AT : STAMP_AT}ms` } : undefined}
+        >
+          {reels?.custom ? (
+            <Seal big="?" caption="your pick" size={76} />
+          ) : (
+            <Seal
+              big={logged ? statusStamp(outfit.status).text : score ?? "—"}
+              caption={logged ? "logged" : "match"}
+              size={76}
+            />
+          )}
         </span>
       </footer>
     </article>
@@ -82,8 +103,21 @@ function Cover({ outfit, weather, edition, fx, stamp = false }) {
  * down (team pick 2026-12-07, over a print run and a paste-up). Calm mode
  * uses a short fade instead; reduced motion, no animation.
  */
-export default function IssueCover({ outfit, weather, edition = 0 }) {
+export default function IssueCover({ outfit, weather, edition = 0, reels = null }) {
   const { level } = useMotion();
+  if (reels) {
+    // Reels mode: the reels spin to the new issue, so no page turn, and the
+    // cover is never remounted (that would reset the reels).
+    return outfit ? (
+      <div className="zine-cover-stage relative mt-3">
+        <Cover outfit={outfit} weather={weather} edition={edition} reels={reels} />
+      </div>
+    ) : null;
+  }
+  return <PageTurnCover outfit={outfit} weather={weather} edition={edition} level={level} />;
+}
+
+function PageTurnCover({ outfit, weather, edition, level }) {
   // The transition is decided while rendering (not in an effect), so the new
   // issue's first paint already carries its animation: no one-frame flash.
   const [stage, setStage] = useState({ outfit, leaving: null, mode: null, run: 0 });

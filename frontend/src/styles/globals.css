@@ -414,3 +414,47 @@ html, body {
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+
+/* ---- Issue reels (prototype) --------------------------------------------
+   The outfit as slot-machine reels, one per body part. Small tomato markers
+   above and below point at the pay line (the centre column); faded
+   neighbours peek in at the sides. */
+.zine-reels { padding: 10px 0; }
+.zine-payline::before,
+.zine-payline::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 0;
+  height: 0;
+  margin-left: -7px;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  z-index: 30;
+}
+.zine-payline::before { top: 0; border-top: 9px solid #D9432B; }
+.zine-payline::after { bottom: 0; border-bottom: 9px solid #D9432B; }
+.zine-reel { cursor: grab; outline: none; }
+.zine-reel:active { cursor: grabbing; }
+.zine-reel.is-locked { cursor: default; }
+.zine-reel:focus-visible { box-shadow: inset 0 0 0 2px #2747C9; }
+.zine-reel-lock {
+  position: absolute;
+  top: 50%;
+  margin-top: -22px; /* centred: the strip where rows tuck under each other stays clear */
+  right: 0;
+  z-index: 25;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(28, 26, 23, 0.45);
+  background: transparent;
+  transition: color 120ms ease, transform 120ms ease;
+}
+.zine-reel-lock:hover { color: #1C1A17; }
+.zine-reel-lock.is-on { color: #A8321E; }
+.zine-reel-lock:active { transform: scale(0.9); }
+.zine-reel-lock:focus-visible { outline: 2px solid #2747C9; outline-offset: -4px; }
+.zine-reel.is-locked .zine-reel-piece { filter: none !important; }
