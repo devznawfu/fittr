@@ -85,9 +85,9 @@ def validate_request(schema_cls: Type[BaseModel]):
                     "error": {
                         "code": "VALIDATION_ERROR",
                         "message": "Request payload failed schema validation.",
-                        "details": e.errors()
+                        "details": e.errors(include_url=False, include_context=False)
                     }
-                }), 422
+                }), 400  # CLAUDE.md section 6: 400 = validation
         return decorated
     return decorator
 

@@ -24,7 +24,7 @@ def test_save_and_clear_home_location(client, auth_headers):
 def test_home_location_is_validated(client, auth_headers):
     bad = dict(CEBU, latitude=123.0)
     res = client.patch("/api/users/me", headers=auth_headers, json={"home_location": bad})
-    assert res.status_code == 422
+    assert res.status_code == 400
 
 
 def test_missing_nullable_columns_are_added(app, tmp_path):
