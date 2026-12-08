@@ -8,7 +8,7 @@ import { LOOK, REELS } from "../../lib/walkthrough";
 // neighbours smaller, faded and grey at the sides, all sliding as it spins.
 // Without `pos`, the look's pieces stand still.
 const LAYER = { cap: 4, top: 3, bottom: 2, shoes: 1 }; // top hem over the waistband, and so on
-const SPACING = { cap: 74, top: 128, bottom: 112, shoes: 88 }; // px between a reel's pieces
+const SPACING = 128; // px between a reel's pieces: one gap for every row, so the columns line up
 
 function wrap(i, len) {
   return ((i % len) + len) % len;
@@ -16,7 +16,7 @@ function wrap(i, len) {
 
 function Row({ piece, pos }) {
   const items = REELS[piece.slot];
-  const spacing = SPACING[piece.slot];
+  const spacing = SPACING;
   const slots = [];
   if (pos === undefined) {
     slots.push({ src: piece.src, offset: 0, key: "still" });

@@ -23,6 +23,9 @@ export const COVER_LINES = [
 ];
 
 export const PHOTO = img("navy-tee-photo");
+// The photo's own backdrop (measured: rgb 234 234 234), filling the viewfinder
+// around it, so a zoom or shift reads as the phone moving, not the picture.
+export const PHOTO_BG = "#EAEAEA";
 
 // Head to toe, as a flat-lay like Today's: `share` is the piece's part of the
 // look's height (so it fits any screen), `tuck` (px) pulls it up under the

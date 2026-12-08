@@ -1,6 +1,6 @@
 import React from "react";
 import { OUTLINES, outlineParts } from "../../../lib/capture/outlines";
-import { PHOTO, snapState } from "../../../lib/walkthrough";
+import { PHOTO, PHOTO_BG, snapState } from "../../../lib/walkthrough";
 
 // Scene 1 as a phone camera, built from the real capture screen
 // (components/capture/Viewfinder.js, LiveGuide.js; CLAUDE.md 10): film
@@ -9,8 +9,10 @@ import { PHOTO, snapState } from "../../../lib/walkthrough";
 // The photo starts too close and off-centre and settles into the outline.
 // All green holds 0.8 s (the shutter ring fills), then it shoots by itself
 // and the shot drops into the gallery thumbnail.
-// The 3:4 frame fits inside the screen (contain / meet), so the photo and
-// the outline stay lined up at any screen size.
+// The 3:4 photo fits inside the screen (contain / meet), so it and the
+// outline stay lined up at any size; its own backdrop fills the rest of the
+// viewfinder, so a zoom or shift reads as the phone moving. The brackets sit
+// at the viewfinder's corners, like the real camera.
 const PARTS = outlineParts(OUTLINES.top);
 const BRACKETS = ["M12 48 V12 H48", "M252 12 H288 V48", "M288 352 V388 H252", "M48 388 H12 V352"];
 const MODES = ["Jacket", "Top", "Pants", "Shoes"];
@@ -36,7 +38,7 @@ export default function SnapScene({ p }) {
         <span className="leading-tight">{s.hint}</span>
       </div>
       <div className="zine-sprockets shrink-0" aria-hidden="true" />
-      <div className="relative flex-1 min-h-0 overflow-hidden">
+      <div className="relative flex-1 min-h-0 overflow-hidden" style={{ background: PHOTO_BG }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- small static file */}
         <img
           src={PHOTO}
@@ -45,10 +47,18 @@ export default function SnapScene({ p }) {
           style={{ transform: `translate(${(s.offset * 100).toFixed(2)}%, ${(s.shake * 1.2).toFixed(2)}%) scale(${s.zoom.toFixed(3)})` }}
         />
         <div className="absolute inset-0 bg-zine-ink pointer-events-none" style={{ opacity: light ? 0 : 0.5 }} />
-        <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 w-full h-full" aria-hidden="true">
+        <svg viewBox="0 0 300 400" preserveAspectRatio="none" className="absolute inset-0 w-full h-full" aria-hidden="true">
           {BRACKETS.map((d) => (
-            <path key={d} d={d} fill="none" {...(steady ? { stroke: "#8FE3A1", strokeWidth: 7 } : { stroke: "#FFFFFF", strokeWidth: 4 })} />
+            <path
+              key={d}
+              d={d}
+              fill="none"
+              vectorEffect="non-scaling-stroke"
+              {...(steady ? { stroke: "#8FE3A1", strokeWidth: 5 } : { stroke: "#FFFFFF", strokeWidth: 3 })}
+            />
           ))}
+        </svg>
+        <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 w-full h-full" aria-hidden="true">
           {PARTS.map((segments, part) =>
             segments.map((points, k) => (
               <polyline

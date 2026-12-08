@@ -1,22 +1,21 @@
 import React from "react";
-import LookStack from "../LookStack";
-import { Seal } from "../../zine/Stamps";
+import TodayCover from "../TodayCover";
+import { LOOK } from "../../../lib/walkthrough";
 
-// A tap on Wear this, and the YES! stamp lands on the look.
+// Scene 4, wear it: the same Today screen, the reels at rest on the look.
+// Wear this is tapped and the seal stamps again: YES!, logged (the real
+// cover's accepted stamp, lib/zine.js statusStamp), and the button turns
+// into See it, as on the real Today.
+const AT_REST = Object.fromEntries(LOOK.map((piece) => [piece.slot, 0]));
+
 export default function WearScene({ p }) {
+  const worn = p >= 0.4;
   return (
-    <div className="wt-paper absolute inset-0 flex flex-col px-4 pt-4 pb-4">
-      <div className="relative flex-1 min-h-0">
-        <LookStack className="opacity-60" />
-        {p >= 0.4 && (
-          <span className="fx-stamp absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 z-10">
-            <Seal big="YES!" caption="logged" size={96} />
-          </span>
-        )}
-      </div>
-      <span className={`zine-btn zine-btn-primary mt-3 ${p >= 0.25 && p < 0.4 ? "wt-pressed" : ""}`}>
-        Wear this →
-      </span>
-    </div>
+    <TodayCover
+      pos={AT_REST}
+      seal={worn ? { big: "YES!", caption: "logged", land: true, size: 88 } : { big: "91", caption: "match" }}
+      logged={worn}
+      pressed={p >= 0.22 && p < 0.4 ? "wear" : null}
+    />
   );
 }
