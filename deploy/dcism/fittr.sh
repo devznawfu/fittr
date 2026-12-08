@@ -244,8 +244,9 @@ service_pids() {  # $1 port, $2 pid file
     for p in $(pids_on_port "$1"); do
       echo "$p"
       pp="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
-      [ -n "$pp" ] && [ "$pp" != 1 ] && ps -o args= -p "$pp" 2>/dev/null | grep -q gunicorn && echo "$pp"
+      if [ -n "$pp" ] && [ "$pp" != 1 ] && ps -o args= -p "$pp" 2>/dev/null | grep -q gunicorn; then echo "$pp"; fi
     done
+    true  # set -o pipefail: a lookup that finds nothing is not a failure
   } | sort -u | while read -r p; do echo "$p"; pgrep -P "$p" 2>/dev/null || true; done | sort -u
 }
 
@@ -324,6 +325,11 @@ cmd_logs() {
 cmd_update() {
   say "Pulling the latest code..."
   git -C "$APP_DIR" pull --ff-only
+  # Continue in the freshly pulled script, so its fixes apply right away.
+  exec "$APP_DIR/deploy/dcism/fittr.sh" rebuild
+}
+
+cmd_rebuild() {
   cmd_stop
   cmd_setup
   cmd_start
@@ -352,6 +358,7 @@ case "${1:-}" in
   status)  cmd_status ;;
   logs)    cmd_logs "${2:-30}" ;;
   update)  cmd_update ;;
+  rebuild) cmd_rebuild ;;
   cron)    cmd_cron ;;
   ensure)  cmd_ensure ;;
   flask)   shift; cmd_flask "$@" ;;
