@@ -40,24 +40,24 @@ function RenameForm({ outfit, onSaved, onCancel }) {
         <label htmlFor={inputId} className="block text-[11px] font-bold uppercase">
           Name this outfit
         </label>
-        <span className="flex gap-1.5 mt-1">
-          <input
-            id={inputId}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            maxLength={60}
-            autoFocus
-            placeholder={outfitNames(outfit.items) || "e.g. Rainy Monday"}
-            className="zine-input text-xs flex-1 min-w-0"
-          />
-          <button type="submit" disabled={busy} className="zine-btn zine-btn-ink px-2">
+        <input
+          id={inputId}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          maxLength={60}
+          autoFocus
+          placeholder={outfitNames(outfit.items) || "e.g. Rainy Monday"}
+          className="zine-input text-xs mt-1"
+        />
+        <span className="flex items-center gap-1.5 mt-1.5">
+          <button type="submit" disabled={busy} className="zine-btn zine-btn-ink px-3">
             Save
           </button>
-          <button type="button" onClick={onCancel} className="zine-btn zine-btn-paper px-2">
+          <button type="button" onClick={onCancel} className="zine-btn zine-btn-paper px-3">
             Cancel
           </button>
+          <span className="text-[10px] text-zine-ink-muted leading-tight">Leave it empty to show the pieces.</span>
         </span>
-        <span className="block text-[10px] text-zine-ink-muted mt-1">Leave it empty to go back to the pieces.</span>
         {error && (
           <span role="alert" className="block text-xs text-zine-tomato-text font-bold mt-1">
             {error}
@@ -165,12 +165,17 @@ function BackIssues() {
                 <ul>
                   {day.outfits.map((o) =>
                     renaming === o.id ? (
-                      <li key={o.id}>
+                      <li key={o.id} className="border-b-[1.5px] border-dashed border-zine-ink">
                         <RenameForm outfit={o} onSaved={renamed} onCancel={() => setRenaming(null)} />
                       </li>
                     ) : (
-                    <li key={o.id} className="flex items-center">
-                      <Link href={`/roulette/result/${o.id}`} className="zine-row flex-1 min-w-0 flex items-center gap-3 py-2">
+                    <li key={o.id} className="flex items-center border-b-[1.5px] border-dashed border-zine-ink">
+                      {/* The divider runs under the Rename button too, so it sits on the row, not the link. */}
+                      <Link
+                        href={`/roulette/result/${o.id}`}
+                        className="zine-row flex-1 min-w-0 flex items-center gap-3 py-2"
+                        style={{ borderBottom: "none" }}
+                      >
                         <OutfitThumb items={o.items} />
                         <span className="flex-1 min-w-0">
                           <span className="block text-[11px] font-bold uppercase">
