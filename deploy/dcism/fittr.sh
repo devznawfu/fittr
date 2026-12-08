@@ -229,18 +229,25 @@ wait_up() {  # $1 name, $2 url
   return 1
 }
 
+pids_on_port() {
+  ss -tlnpH "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u || true
+}
+
+# Stop the pid file's process first (gunicorn's master: stopping only its
+# worker makes it start a new one), then anything of ours still on the port.
 stop_port() {  # $1 name, $2 port, $3 pid file
-  local pid i
-  pid="$(pid_on_port "$2")"
-  [ -n "$pid" ] || pid="$(cat "$3" 2>/dev/null || true)"
-  if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then rm -f "$3"; return 0; fi
-  kill "$pid" 2>/dev/null || true
+  local pid i pids
+  pid="$(cat "$3" 2>/dev/null || true)"
+  pids="$( { [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && echo "$pid"; pids_on_port "$2"; } | sort -u )"
+  if [ -z "$pids" ]; then rm -f "$3"; return 0; fi
+  [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
   for i in $(seq 1 20); do
-    [ -z "$(pid_on_port "$2")" ] && break
+    [ -z "$(pids_on_port "$2")" ] && break
+    [ "$i" = 6 ] && kill $(pids_on_port "$2") 2>/dev/null
     sleep 0.5
   done
-  pid="$(pid_on_port "$2")"
-  [ -n "$pid" ] && kill -9 "$pid" 2>/dev/null || true
+  pids="$(pids_on_port "$2")"
+  [ -n "$pids" ] && kill -9 $pids 2>/dev/null || true
   rm -f "$3"
   say "  $1: stopped"
 }
