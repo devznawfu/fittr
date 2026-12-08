@@ -81,8 +81,16 @@ def upload_item():
     item_id = str(uuid.uuid4())
     raw_key = f"raw/{g.user_id}/{item_id}.{img_fmt}"
 
-    # Store raw image safely
-    storage_service.upload_file(file_bytes, raw_key, content_type=f"image/{img_fmt}")
+    # Extract: keep the raw photo unchanged. If the store is down, say so and
+    # save nothing (no item or job row without its photo).
+    try:
+        storage_service.upload_file(file_bytes, raw_key, content_type=f"image/{img_fmt}")
+    except Exception:
+        current_app.logger.error(f"Storage unavailable for upload {raw_key}", exc_info=True)
+        return jsonify({"error": {
+            "code": "STORAGE_UNAVAILABLE",
+            "message": "Couldn't save the photo right now. Nothing was added; try again in a minute.",
+        }}), 503
 
     # Create Item record in DB
     item = Item(

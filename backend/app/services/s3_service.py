@@ -37,13 +37,18 @@ class StorageService:
         if self.mode == "s3":
             try:
                 import boto3
+                from botocore.config import Config as BotoConfig
                 endpoint = app.config.get("S3_ENDPOINT_URL")
                 self.s3_client = boto3.client(
                     "s3",
                     aws_access_key_id=app.config.get("AWS_ACCESS_KEY_ID"),
                     aws_secret_access_key=app.config.get("AWS_SECRET_ACCESS_KEY"),
                     region_name=app.config.get("AWS_REGION", "us-east-1"),
-                    endpoint_url=endpoint if endpoint else None
+                    endpoint_url=endpoint if endpoint else None,
+                    # Never hang a request on a silent store: boto3's defaults
+                    # (60 s connect, legacy retries) took 111 s per upload.
+                    config=BotoConfig(connect_timeout=3, read_timeout=10,
+                                      retries={"total_max_attempts": 2, "mode": "standard"}),
                 )
             except Exception as e:
                 app.logger.warning(f"Failed to initialize boto3 S3 client ({e}). Falling back to local storage.")
