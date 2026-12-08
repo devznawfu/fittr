@@ -7,6 +7,6 @@
 - [x] `flask preflight` and `fittr.sh preflight`; DEMO.md and DEPLOY.md use them
 - [x] fittr-only `.gitignore`; `.agents/` untracked
 - [x] Archive the nine finished OpenSpec changes and update every link
-- [ ] Fresh-clone check: clone, install, tests, production build
+- [x] Fresh-clone check: clone, install, tests, production build (found: pytest in no requirements file; fixed)
 - [ ] Real phone pass (team): guided camera, reels swipe, sounds and the page turn on an actual phone, on the live site (HTTPS)
 - [ ] `fittr.sh preflight --email ...` on the real server once it is up
