@@ -100,3 +100,28 @@ def test_upload_payload_too_large(client, auth_headers, monkeypatch):
     assert data["error"]["code"] == "PAYLOAD_TOO_LARGE"
 
 
+
+
+def test_a_full_closet_refuses_more_uploads(client, auth_headers, app):
+    from app.models.user import User
+    from tests.conftest import make_item
+    app.config["MAX_ITEMS_PER_USER"] = 2
+    me = User.query.filter_by(email="testuser@fittr.dev").one()
+    make_item(me, "upperwear")
+    make_item(me, "lowerwear")
+    res = client.post("/api/items", headers={"Authorization": auth_headers["Authorization"]},
+                      data={"file": (create_test_image(), "x.png", "image/png")}, content_type="multipart/form-data")
+    assert res.status_code == 409
+    assert res.get_json()["error"]["code"] == "CLOSET_FULL"
+
+
+def test_upload_form_hints_are_trimmed_and_checked(client, auth_headers):
+    from app.models.item import Item
+    res = client.post("/api/items", headers={"Authorization": auth_headers["Authorization"]},
+                      data={"file": (create_test_image(), "x.png", "image/png"), "name": "N" * 500,
+                            "category": "spaceship", "color": "c" * 200},
+                      content_type="multipart/form-data")
+    assert res.status_code == 202
+    item = Item.query.filter_by(id=res.get_json()["item_id"]).one()
+    assert len(item.name) <= 120 and len(item.color) <= 50
+    assert item.category != "spaceship"

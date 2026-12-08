@@ -25,6 +25,14 @@ def upload_item():
     Multipart upload of garment photo.
     Validates MIME type & dimensions, stores raw photo, enqueues CV task, and returns job_id.
     """
+    # One account can't fill the (shared) server's disk: cap the closet.
+    limit = int(current_app.config.get("MAX_ITEMS_PER_USER") or 300)
+    if Item.query.filter_by(user_id=g.user_id).count() >= limit:
+        return jsonify({"error": {
+            "code": "CLOSET_FULL",
+            "message": f"Your closet holds up to {limit} pieces. Delete a few to add more.",
+        }}), 409
+
     if "file" not in request.files:
         return jsonify({
             "error": {
@@ -61,9 +69,12 @@ def upload_item():
     capture_type = CAPTURE_TYPES[capture.capture_type] if capture else None
 
     # User provided optional hints (or default to auto-detected)
-    name = request.form.get("name") or (capture_type.label if capture_type else "New Garment")
-    category = capture_type.category if capture_type else request.form.get("category", "auto")
-    color = request.form.get("color", "auto")
+    # Form hints are trimmed to the column sizes; an unknown category is no hint.
+    name = (request.form.get("name") or "").strip()[:120] or (capture_type.label if capture_type else "New Garment")
+    category = capture_type.category if capture_type else (request.form.get("category") or "auto").strip().lower()
+    if category not in VALID_CATEGORIES:
+        category = "auto"
+    color = (request.form.get("color") or "auto").strip().lower()[:50] or "auto"
 
     # Generate persistent IDs
     item_id = str(uuid.uuid4())

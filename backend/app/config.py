@@ -69,6 +69,8 @@ class Config:
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB maximum upload
     ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
     ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
+    # Most garments one account may hold (keeps one user from filling the disk).
+    MAX_ITEMS_PER_USER = int(os.getenv("MAX_ITEMS_PER_USER") or 300)
     MIN_IMAGE_DIMENSION = 150
     MAX_IMAGE_DIMENSION = 6000
 
