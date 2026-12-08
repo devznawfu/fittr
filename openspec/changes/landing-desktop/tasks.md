@@ -243,7 +243,7 @@ git commit -m "feat(landing): real cut-outs of the demo photos for the landing w
 - Consumes: the image names from Task 1; the navy tee's tags it printed.
 - Produces: `LOOP_MS` (16000); `SCENES` = `[{id, from, to, line, title, caption}]` with ids `snap`, `tag`, `today`, `wear`; `COVER_LINES` = `[{id, page, text, scene}]` with ids `snap`, `today`, `learn`; `PHOTO` (string); `LOOK` = `[{slot, src, h}]` for `cap`, `top`, `bottom`, `shoes`; `REEL_EXTRAS` = `{cap: [src], top: [src, src], bottom: [src], shoes: [src]}`; `TAGGED` (string); `wrap(ms)`, `sceneAt(ms) -> scene`, `progressIn(ms) -> 0..1`, `startOf(id) -> ms`, `stage(p, marks) -> count`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```js
 // frontend/tests/walkthrough.test.mjs
@@ -299,12 +299,12 @@ test("the look is head to toe and every reel ends on its piece", () => {
 });
 ```
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `cd frontend && npm test`
 Expected: FAIL, `Cannot find module ... src/lib/walkthrough.js`.
 
-- [ ] **Step 3: Write the module**
+- [x] **Step 3: Write the module**
 
 ```js
 // frontend/src/lib/walkthrough.js
@@ -382,12 +382,14 @@ export function stage(p, marks) {
 
 Then set `TAGGED` to the navy tee's real tags from Task 1 Step 5 (color, subcategory, category, first style tag), e.g. `"Navy t-shirt · top · casual"`.
 
-- [ ] **Step 4: Run the tests to see them pass**
+Done: the real tags put minimalist first, so `TAGGED` is `"Navy t-shirt · top · minimalist"`.
+
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `cd frontend && npm test`
 Expected: all pass (54 + 5 new).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add frontend/src/lib/walkthrough.js frontend/tests/walkthrough.test.mjs
