@@ -4,12 +4,16 @@ import { useRouter } from "next/router";
 import ZineShell from "../components/zine/ZineShell";
 import IssueCover from "../components/zine/IssueCover";
 import WeatherTag from "../components/zine/WeatherTag";
+import StartChecklist from "../components/zine/StartChecklist";
+import Tour from "../components/zine/Tour";
 import { MixErrorNotice } from "../components/zine/Notice";
 import { useAuth } from "../hooks/useAuth";
 import { useWeather } from "../hooks/useWeather";
 import { itemsApi, outfitsApi } from "../lib/api";
 import { describeMixError } from "../lib/outfitErrors";
 import { play } from "../lib/sound";
+import { usePrefs } from "../lib/prefs";
+import { checklist } from "../lib/tutorial";
 import { isSameLocalDay, issueDate, issueNumber } from "../lib/zine";
 import { exactLocks, isCustomLine, lineIds } from "../lib/reels";
 
@@ -29,6 +33,7 @@ function TodayBoard() {
   const [edition, setEdition] = useState(0); // 0 = first issue today, 1 = "B", ...
   const [rack, setRack] = useState(null); // { pieces, toCheck }
   const [closet, setCloset] = useState(null); // every piece, for the reels
+  const [history, setHistory] = useState(null); // past outfits, for the getting-started checklist
   const [locks, setLocks] = useState({}); // slot -> item kept through spins
   const [line, setLine] = useState(null); // the reels' pay line
   const [order, setOrder] = useState(null); // engine's reel order: slot -> ids, best first
@@ -45,6 +50,7 @@ function TodayBoard() {
       if (hist.status === "fulfilled") {
         const todays = (hist.value.history || []).filter((o) => isSameLocalDay(o.created_at));
         setOutfit(todays[0] || null);
+        setHistory(hist.value.history || []);
         setEdition(Math.max(0, todays.length - 1));
       }
       if (items.status === "fulfilled") {
@@ -77,6 +83,7 @@ function TodayBoard() {
       setLine(null); // the reels report the new pay line once they stop
       setOrder(res.reels || null);
       setOutfit(res.outfit);
+      setHistory((h) => [res.outfit, ...(h || [])]); // ticks "Get today's outfit" right away
     } catch (err) {
       setError(describeMixError(err));
     } finally {
@@ -99,7 +106,7 @@ function TodayBoard() {
         router.push(`/roulette/result/${res.outfit.id}`);
       } catch (err) {
         setBusy(null);
-        setError({ title: "Couldn't save your mix", text: err.message, retry: false });
+        setError({ title: "Couldn't save your outfit", text: err.message, retry: false });
       }
       return;
     }
@@ -150,6 +157,9 @@ function TodayBoard() {
   const reels = closet ? { closet, order, locks, onLock, onLineChange: setLine, custom, customScore } : null;
 
   const logged = outfit && outfit.status !== "generated";
+  const { startHidden } = usePrefs();
+  const start = closet && history ? checklist({ items: closet, history }) : null;
+  const needPieces = Boolean(start && !start.steps[0].done);
   const waitingForWeather = weatherState.loading;
   const now = new Date();
 
@@ -159,16 +169,16 @@ function TodayBoard() {
       {(!weatherState.weather || !outfit) && <WeatherTag state={weatherState} />}
 
       {loading ? (
-        <p className="zine-note text-lg mt-8 text-zine-ink-muted">pulling today&apos;s issue off the press...</p>
+        <p className="zine-note text-lg mt-8 text-zine-ink-muted">getting today&apos;s outfit...</p>
       ) : rack && rack.pieces === 0 ? (
         <div className="zine-cover mt-3 text-center">
           <p className="zine-cover-mast text-left">fittr</p>
-          <p className="zine-display text-[34px] mt-8">An empty rack</p>
+          <p className="zine-display text-[34px] mt-8">Your closet is empty</p>
           <p className="text-xs mt-2 mb-6 max-w-[26ch] mx-auto">
-            Snap a few pieces first. fittr needs at least a top and a bottom to print an issue.
+            Add a few pieces first. fittr needs at least a top and a bottom to make an outfit.
           </p>
           <Link href="/wardrobe/upload" className="zine-btn zine-btn-primary">
-            + Snap a piece
+            + Add a piece
           </Link>
         </div>
       ) : outfit ? (
@@ -184,9 +194,9 @@ function TodayBoard() {
             </p>
           </div>
           <div className="zine-halftone opacity-20 h-56 mt-4" aria-hidden="true" />
-          <p className="zine-note text-xl text-center -mt-36 relative">today&apos;s issue isn&apos;t printed yet</p>
+          <p className="zine-note text-xl text-center -mt-36 relative">no outfit yet today</p>
           <p className="text-[11px] text-center mt-2 mb-24 relative max-w-[30ch] mx-auto">
-            fittr reads the weather, your colors and what you kept, then picks the cover look.
+            fittr reads the weather, your colors and what you kept, then picks an outfit for you.
           </p>
         </div>
       )}
@@ -200,20 +210,29 @@ function TodayBoard() {
               <button
                 type="button"
                 onClick={wear}
+                data-sound="own"
+                data-tour="wear"
                 disabled={Boolean(busy)}
                 className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
               >
-                {busy === "wear" ? "Logging..." : custom ? "Wear your mix →" : logged ? "Open it →" : "Wear it →"}
+                {busy === "wear" ? "Logging..." : logged && !custom ? "See it →" : "Wear this →"}
               </button>
               <button
                 type="button"
                 onClick={mix}
                 disabled={Boolean(busy) || waitingForWeather}
                 className="zine-btn zine-btn-paper zine-btn-lg"
+                data-tour="new"
               >
-                {busy === "mix" ? "Spinning..." : Object.keys(locks).length ? "Spin the rest" : "Spin next issue"}
+                {busy === "mix" ? "Changing..." : Object.keys(locks).length ? "Change the rest" : "New outfit"}
               </button>
             </>
+          ) : needPieces ? (
+            // No top or no bottom yet: an outfit can't be made, so the main
+            // button adds a piece instead of failing (newcomer checklist).
+            <Link href="/wardrobe/upload" className="zine-btn zine-btn-primary flex-1 zine-btn-lg">
+              + Add a piece
+            </Link>
           ) : (
             <button
               type="button"
@@ -221,20 +240,23 @@ function TodayBoard() {
               disabled={Boolean(busy) || waitingForWeather}
               className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
             >
-              {busy === "mix" ? "Printing..." : "Print today's issue →"}
+              {busy === "mix" ? "Getting it..." : "Get today's outfit →"}
             </button>
           )}
         </div>
       )}
 
+      {!loading && !startHidden && <StartChecklist list={start} />}
+      {outfit && closet && <Tour ready={!busy} />}
+
       <div className="mt-6 border-t-2 border-dashed border-zine-ink text-xs font-bold uppercase">
         <Link href="/history" className="zine-row flex justify-between items-center min-h-[44px]">
-          Back issues <span aria-hidden="true">→</span>
+          Past outfits <span aria-hidden="true">→</span>
         </Link>
         {rack && (
           <Link href={rack.toCheck ? "/wardrobe?needs_review=true" : "/wardrobe"} className="zine-row flex justify-between items-center min-h-[44px]">
             <span>
-              {rack.pieces} piece{rack.pieces === 1 ? "" : "s"} on the rack
+              {rack.pieces} piece{rack.pieces === 1 ? "" : "s"} in your closet
               {rack.toCheck > 0 && <span className="text-zine-tomato-text"> · {rack.toCheck} to check</span>}
             </span>
             <span aria-hidden="true">→</span>

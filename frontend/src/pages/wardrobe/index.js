@@ -45,7 +45,7 @@ function Rack() {
   return (
     <>
       <div>
-        <h1 className="zine-display text-[60px]">The rack</h1>
+        <h1 className="zine-display text-[60px]">Your closet</h1>
         {items && (
           <span className="block text-[11px] font-bold mt-1 uppercase">
             {items.length} piece{items.length === 1 ? "" : "s"}
@@ -97,18 +97,18 @@ function Rack() {
       {error && <Notice title="Closet didn't load">{error}</Notice>}
 
       {!items && !error ? (
-        <p className="zine-note text-lg mt-8 text-zine-ink-muted">flipping through the rack...</p>
+        <p className="zine-note text-lg mt-8 text-zine-ink-muted">loading your closet...</p>
       ) : items && items.length === 0 ? (
         <div className="zine-panel mt-6 p-6 text-center space-y-3">
           <p className="zine-display text-3xl">Nothing here yet</p>
-          <p className="text-xs">Lay a piece flat on a plain floor and snap it. fittr cuts it out and tags it.</p>
+          <p className="text-xs">Lay a piece flat on a plain floor and take a photo. fittr cuts it out and tags it.</p>
           <Link href="/wardrobe/upload" className="zine-btn zine-btn-primary">
-            + Snap your first piece
+            + Add your first piece
           </Link>
         </div>
       ) : shown.length === 0 && items ? (
         <p className="zine-note text-lg mt-8">
-          nothing on the rack matches that.{" "}
+          nothing in your closet matches that.{" "}
           <button
             type="button"
             className="underline min-h-[44px]"

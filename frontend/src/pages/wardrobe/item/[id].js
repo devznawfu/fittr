@@ -88,7 +88,7 @@ function ItemSheet({ id }) {
 
   if (loadError) {
     return (
-      <Notice title="Piece not found" action={<Link href="/wardrobe" className="zine-btn zine-btn-paper">Back to the rack</Link>}>
+      <Notice title="Piece not found" action={<Link href="/wardrobe" className="zine-btn zine-btn-paper">Back to your closet</Link>}>
         {loadError}
       </Notice>
     );
@@ -107,7 +107,7 @@ function ItemSheet({ id }) {
       <Dateline
         left={
           <Link href="/wardrobe" className="min-h-[44px] inline-flex items-center">
-            ← The rack
+            ← Your closet
           </Link>
         }
         right={`Item #${item.id.slice(0, 4).toUpperCase()}`}

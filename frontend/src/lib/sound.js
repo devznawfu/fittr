@@ -8,6 +8,8 @@ import { soundOn } from "./motion.js";
 //   thud   rubber stamp landing (score seal, Wear it)
 //   print  receipt printer chatter (score receipt)
 //   tick   a reel notch passing the pay line (issue reels)
+//   hover  a faint blip as a mouse finds a control (lib/uiSound.js)
+//   press  a paper click when a control is pressed (lib/uiSound.js)
 
 const PEAK = 0.12; // loudest any sound gets (0..1)
 let ctx = null;
@@ -87,6 +89,36 @@ const SOUNDS = {
     click.connect(band);
     click.start(t);
     click.stop(t + 0.025);
+  },
+  hover(ac, t) {
+    // The faintest sound: a tiny high blip as the pointer finds a control.
+    // Kept above 1 kHz so laptop and phone speakers actually play it.
+    const osc = ac.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(2400, t);
+    osc.frequency.exponentialRampToValueAtTime(1900, t + 0.015);
+    osc.connect(envelope(ac, t, 0.002, 0.004, 0.018, PEAK * 0.18));
+    osc.start(t);
+    osc.stop(t + 0.03);
+  },
+  press(ac, t) {
+    // A paper click: a snap of band-passed noise over a short falling tone.
+    const snap = noise(ac, 0.03);
+    const band = ac.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = 2200;
+    band.Q.value = 1.2;
+    band.connect(envelope(ac, t, 0.001, 0.006, 0.02, PEAK * 0.5));
+    snap.connect(band);
+    snap.start(t);
+    snap.stop(t + 0.035);
+    const osc = ac.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(950, t);
+    osc.frequency.exponentialRampToValueAtTime(620, t + 0.04);
+    osc.connect(envelope(ac, t, 0.002, 0.008, 0.035, PEAK * 0.35));
+    osc.start(t);
+    osc.stop(t + 0.06);
   },
   print(ac, t, lines = 6) {
     // Dot-matrix ticks, one burst per receipt line.

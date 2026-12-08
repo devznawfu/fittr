@@ -4,17 +4,19 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useAuth } from "../../hooks/useAuth";
 import { usePrefs } from "../../lib/prefs";
+import { useUiSounds } from "../../lib/uiSound";
 import NavIcon from "./NavIcons";
+import GoogleG from "./GoogleG";
 
-// Bottom navigation (Thrift Zine canvas): TODAY · CLOSET · + SNAP · MIX · YOU.
+// Bottom navigation: TODAY · CLOSET · + ADD · PLAN · ME (plain words, 2026-12-08).
 // Each tab is an icon; its label slides out on hover or keyboard focus, and
 // the current tab always shows its label (phones have no hover).
 const TABS = [
   { href: "/dashboard", label: "Today", icon: "today", match: (p) => p === "/dashboard" || p === "/history" },
   { href: "/wardrobe", label: "Closet", icon: "closet", match: (p) => p.startsWith("/wardrobe") && p !== "/wardrobe/upload" },
-  { href: "/wardrobe/upload", label: "Snap", icon: "snap", snap: true, match: (p) => p === "/wardrobe/upload" },
-  { href: "/roulette", label: "Mix", icon: "mix", match: (p) => p.startsWith("/roulette") || p.startsWith("/capsule") },
-  { href: "/account", label: "You", icon: "you", match: (p) => p === "/account" || p === "/analytics" },
+  { href: "/wardrobe/upload", label: "Add", icon: "snap", snap: true, match: (p) => p === "/wardrobe/upload" },
+  { href: "/roulette", label: "Plan", icon: "mix", match: (p) => p.startsWith("/roulette") || p.startsWith("/capsule") },
+  { href: "/account", label: "Me", icon: "you", match: (p) => p === "/account" || p === "/analytics" },
 ];
 
 function BottomNav() {
@@ -53,6 +55,7 @@ export function SignedOut({ what = "this page" }) {
         Sign in with Google to see {what}. Your closet and outfits belong to your account.
       </p>
       <Link href="/login" className="zine-btn zine-btn-primary w-full">
+        <GoogleG />
         Sign in with Google
       </Link>
     </section>
@@ -74,10 +77,11 @@ export function Dateline({ left, right }) {
  * column, and the bottom nav. Pages that need an account get a clear
  * "signed out" card instead of half-loaded data.
  */
-export default function ZineShell({ title, children, nav = true, requireAuth = true, wide = false, authWhat }) {
+export default function ZineShell({ title, children, nav = true, requireAuth = true, wide = false, full = false, authWhat }) {
   const { user, loading } = useAuth();
   const { calm } = usePrefs();
   const { pathname } = useRouter();
+  useUiSounds(); // hover and press sounds for every tappable thing
 
   let body = children;
   if (requireAuth && loading) {
@@ -94,7 +98,7 @@ export default function ZineShell({ title, children, nav = true, requireAuth = t
       <div className="zine-checker" aria-hidden="true" />
       {/* Keyed on the route so each new page plays the short enter motion
           (CSS only; off with reduced motion, shorter in calm mode). */}
-      <main key={pathname} className={`zine-enter mx-auto px-[18px] pt-6 ${nav ? "pb-28" : "pb-10"} ${wide ? "max-w-md md:max-w-3xl" : "max-w-md"}`}>
+      <main key={pathname} className={`zine-enter mx-auto px-[18px] pt-6 ${nav ? "pb-28" : "pb-10"} ${full ? "max-w-md lg:max-w-[1150px]" : wide ? "max-w-md md:max-w-3xl" : "max-w-md"}`}>
         {body}
       </main>
       {nav && user && <BottomNav />}

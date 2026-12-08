@@ -28,7 +28,7 @@ function BackIssues() {
         setHistory(h.history || []);
         setFavorites(f.favorites || []);
       })
-      .catch((err) => setError(err.message || "Couldn't load your back issues."));
+      .catch((err) => setError(err.message || "Couldn't load your past outfits."));
   }, []);
 
   const showTab = (next) => router.replace({ pathname: "/history", query: next === "favorites" ? { tab: next } : {} }, undefined, { shallow: true });
@@ -80,7 +80,7 @@ function BackIssues() {
       {tab === "history" && history && (
         history.length === 0 ? (
           <div className="mt-6 text-center space-y-3">
-            <p className="zine-note text-xl">no back issues yet</p>
+            <p className="zine-note text-xl">no past outfits yet</p>
             <Link href="/roulette" className="zine-btn zine-btn-primary">
               Mix your first fit →
             </Link>
@@ -92,7 +92,7 @@ function BackIssues() {
                 <h2 className="flex items-baseline justify-between border-b-2 border-zine-ink pb-1">
                   <span className="zine-display text-[26px]">{issueDate(day.date)}</span>
                   <span className="text-[10px] font-bold uppercase">
-                    {day.outfits.length} issue{day.outfits.length === 1 ? "" : "s"}
+                    {day.outfits.length} outfit{day.outfits.length === 1 ? "" : "s"}
                   </span>
                 </h2>
                 <ul>
@@ -159,7 +159,7 @@ function BackIssues() {
 export default function HistoryPage() {
   const { user } = useAuth();
   return (
-    <ZineShell title="Back issues" wide authWhat="your back issues">
+    <ZineShell title="Past outfits" wide authWhat="your past outfits">
       {user && <BackIssues />}
     </ZineShell>
   );

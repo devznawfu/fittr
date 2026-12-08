@@ -33,7 +33,7 @@ continue on our local copy, it's the same code and the same API".
   (steps in [DEPLOY.md](DEPLOY.md)). The latest code from `main` is deployed (`fittr.sh update`).
 - [ ] **The demo account is seeded** on both Plan A and Plan B:
   `flask --app run demo-seed --email DEMO@gmail.com --photos demo_photos --city "Cebu City"`
-  (16 garments, 6 back issues). Use an account the team can sign in with, not a personal one.
+  (16 garments, 6 past outfits). Use an account the team can sign in with, not a personal one.
 - [ ] **Google lets that account in.** The OAuth app is published, or the account
   is a test user. Sign out and back in once on the live site to prove it.
 - [ ] **One real garment to shoot live** (a plain T-shirt works best) and a
@@ -59,7 +59,7 @@ continue on our local copy, it's the same code and the same API".
   It ends with "Ready for the demo." when everything passes.
 - [ ] Sign in on the demo laptop. Open Today once: the weather and the reels load.
 - [ ] Check today's temperature in **Seoul** (or any city between 5 and 13 °C)
-  on the YOU page's city search. You'll switch to it in step 3.
+  on the ME page's city search. You'll switch to it in step 3.
 - [ ] Laptop: charger in, notifications off, browser zoom 100%, the window
   narrowed to phone width (or DevTools device mode at 390 px). Open DevTools on
   the **Network** tab and filter by `api`.
@@ -78,13 +78,13 @@ Each step: **Do** (the driver), **Say** (the narrator, in your own words) and
 **Do:** start on Today, signed in.
 
 **Say:** "fittr is a digital wardrobe. You photograph your own clothes, and every
-morning it dresses you from them, for today's weather. This is today's issue: the
+morning it dresses you from them, for today's weather. This is today's outfit, on a zine cover: the
 weather is the cover line, and the outfit is the cover look, built from real
 cut-outs of real clothes."
 
 ### 2. Sign in with Google (1 min)
 
-**Do:** YOU → **SIGN OUT →**. On the sign-in page, tap **Continue with Google →**
+**Do:** ME → **SIGN OUT →**. On the sign-in page, tap **Continue with Google →**
 and pick the demo account. You land back in the app.
 
 **Say:** "There's no password in fittr. Google owns identity. The browser only
@@ -98,9 +98,9 @@ verified, before it creates or updates the account."
 
 **Do:**
 1. Point at the cover line (for example "30°C & PARTLY CLOUDY").
-2. Tap **SPIN NEXT ISSUE**. The reels spin and stop head to toe on a new look; the score seal stamps down.
-3. Tap the lock beside the shoes, then spin again: the shoes stay.
-4. YOU → **WEATHER SPOT** → search **Seoul** → pick it → back to **TODAY**. The cover
+2. Tap **NEW OUTFIT**. The reels spin and stop head to toe on a new look; the score seal stamps down.
+3. Tap the lock beside the shoes, then tap **CHANGE THE REST**: the shoes stay.
+4. ME → **WEATHER SPOT** → search **Seoul** → pick it → back to **TODAY**. The cover
    line is now Seoul's weather (for example "7°C & OVERCAST"), a jacket appears and
    the shorts become jeans. Switch back to **Cebu City** afterwards.
 
@@ -116,13 +116,13 @@ minus pairs you rejected and looks you've just seen."
 (`POST /api/outfits/generate` in the Network tab: JSON in, `201` with the outfit
 and its score out).
 
-### 4. Snap: guided capture and the async pipeline (2.5 min)
+### 4. Add: guided capture and the async pipeline (2.5 min)
 
 **Do:**
-1. Tap **SNAP** → **TOP**. Allow the camera.
+1. Tap **ADD** → **TOP**. Allow the camera.
 2. Lay the T-shirt flat on the plain background. Each check that passes turns part
    of the outline green. When all six are green, it takes the photo itself.
-3. Watch the **closet intake receipt** print: queued → processing → done, then the
+3. Watch the **adding to your closet** receipt print: queued → processing → done, then the
    category, colour, style and weather range.
 4. In the Network tab, point at `POST /api/items` → **202**, then the repeated
    `GET /api/items/jobs/...`.
@@ -154,13 +154,13 @@ category, or a camera check failed, the piece gets this sticker instead of a sil
 guess. The models are pretrained; we didn't train them, and every garment says
 which engine tagged it."
 
-### 6. Mix: the score receipt and feedback (1.5 min)
+### 6. Plan: the score receipt and feedback (1.5 min)
 
 **Do:**
-1. Tap **MIX** → **DATE NIGHT** → **PRINT THIS FIT →**.
+1. Tap **PLAN** → **DATE NIGHT** → **MAKE MY OUTFIT →**.
 2. Scroll to **WHY THIS FIT**: colour harmony ×0.40, weather fit ×0.30, your taste
    ×0.30, minus rejected pairs and recently shown, and the colour rule in words.
-3. Tap **Not for me**. Then open **YOU** → **BACK ISSUES →** and point at the
+3. Tap **Not for me**. Then open **ME** → **PAST OUTFITS →** and point at the
    stamps: YES!, WORN, NOPE.
 
 **Say:** "Every score explains itself. The recommender is rule-based on purpose:
@@ -227,7 +227,7 @@ forgive pretending.
 | `/api/health` says `"active": "heuristic"` | Carry on. New uploads show "the stand-in (the AI models weren't running)" on their receipt | "The models aren't loaded on this server right now, so a labelled stand-in tagged it and marked it for review. The seeded closet was tagged by the real models." Or switch to Plan B (GPU) |
 | Google says "Access blocked" | Use a test-user account, or skip step 2 | "Our OAuth app only admits test users until Google reviews it." |
 | The weather line says "offline: last reading from ..." | Carry on | "Open-Meteo didn't answer in 5 seconds, so we show the last reading and say how old it is. We never invent weather." |
-| An outfit error says the weather is unavailable | Wait 10 seconds, spin again, or switch to Plan B | "Open-Meteo is down and we have nothing cached for this place. We'd rather say so than make up the weather." |
+| An outfit error says the weather is unavailable | Wait 10 seconds, tap New outfit again, or switch to Plan B | "Open-Meteo is down and we have nothing cached for this place. We'd rather say so than make up the weather." |
 | The camera is blocked or black | **Choose from gallery** and pick a photo | "Without the camera it falls back to the gallery and marks the piece for review." |
 | The checks never all go green | **Shoot anyway** | "The shutter always works. Failed checks just add the review sticker." |
 | "Too many requests" | Wait a minute | "That's our rate limiter doing its job." |

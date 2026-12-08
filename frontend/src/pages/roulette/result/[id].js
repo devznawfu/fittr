@@ -79,7 +79,7 @@ function ResultBoard({ id }) {
   if (loading) return <p className="zine-note text-lg text-zine-ink-muted">finding that page...</p>;
   if (loadError || !outfit) {
     return (
-      <Notice title="Fit not found" action={<Link href="/roulette" className="zine-btn zine-btn-paper">Back to mix</Link>}>
+      <Notice title="Fit not found" action={<Link href="/roulette" className="zine-btn zine-btn-paper">Back</Link>}>
         {loadError || "This outfit doesn't exist."}
       </Notice>
     );
@@ -145,6 +145,7 @@ function ResultBoard({ id }) {
         <button
           type="button"
           onClick={() => feedback("rejected")}
+          data-sound="own"
           disabled={Boolean(busy)}
           aria-pressed={outfit.status === "rejected"}
           aria-label="Not for me"
@@ -157,6 +158,7 @@ function ResultBoard({ id }) {
         <button
           type="button"
           onClick={() => feedback("worn")}
+          data-sound="own"
           disabled={Boolean(busy)}
           aria-pressed={outfit.status === "worn"}
           className="zine-btn zine-btn-paper zine-btn-lg"
@@ -166,11 +168,12 @@ function ResultBoard({ id }) {
         <button
           type="button"
           onClick={() => feedback("accepted")}
+          data-sound="own"
           disabled={Boolean(busy)}
           aria-pressed={outfit.status === "accepted"}
           className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
         >
-          {busy === "accepted" ? "..." : "Wear it →"}
+          {busy === "accepted" ? "..." : "Wear this →"}
         </button>
       </div>
 
@@ -178,7 +181,7 @@ function ResultBoard({ id }) {
         href="/roulette"
         className="mt-6 flex justify-between items-center min-h-[44px] border-t-2 border-b-2 border-dashed border-zine-ink text-xs font-bold uppercase"
       >
-        Mix a different one <span aria-hidden="true">→</span>
+        Make another outfit <span aria-hidden="true">→</span>
       </Link>
     </>
   );

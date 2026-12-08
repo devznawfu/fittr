@@ -109,7 +109,7 @@ function MemberPage() {
       <h1 className="zine-display text-[54px] mt-1">You</h1>
 
       <section
-        aria-label="Library card"
+        aria-label="Your profile"
         className="zine-card zine-shadow zine-rot mt-2.5 p-3"
         style={{ "--r": "-1deg" }}
       >
@@ -168,6 +168,7 @@ function MemberPage() {
               role="switch"
               aria-checked={Boolean(prefs[t.key])}
               aria-labelledby={`pref-${t.key}`}
+              data-sound={t.key === "sound" ? "own" : undefined}
               onClick={() => {
                 setPref(t.key, !prefs[t.key]);
                 if (t.key === "sound" && !prefs.sound) setTimeout(() => play("thud"), 0); // a sample
@@ -186,9 +187,19 @@ function MemberPage() {
       </p>
       <div className="mt-1 border-t-[1.5px] border-dashed border-zine-ink">
         <Row href="/onboarding">Retake the style quiz</Row>
-        <Row href="/history">Back issues</Row>
+        <Row
+          onClick={() => {
+            // Replays the newcomer tour (and the checklist, if hidden) on Today.
+            setPref("tourDone", false);
+            setPref("startHidden", false);
+            router.push("/dashboard");
+          }}
+        >
+          Show me around again
+        </Row>
+        <Row href="/history">Past outfits</Row>
         <Row href="/analytics">Closet stats</Row>
-        <Row href="/capsule">Capsule planner</Row>
+        <Row href="/capsule">Trip packing planner</Row>
         <Row onClick={signOut}>Sign out</Row>
         <Row onClick={() => setDeleteStep(1)} danger>
           Delete account and closet
@@ -228,7 +239,7 @@ function MemberPage() {
 export default function AccountPage() {
   const { user } = useAuth();
   return (
-    <ZineShell title="You" authWhat="your member page">
+    <ZineShell title="Me" authWhat="your profile">
       {user && <MemberPage />}
     </ZineShell>
   );

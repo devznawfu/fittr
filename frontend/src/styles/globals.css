@@ -104,6 +104,12 @@ html, body {
   min-height: 52px;
 }
 .zine-btn-paper { background: #FFFDF7; color: #1C1A17; }
+/* Google's G on the sign-in buttons: on white, as Google's branding asks. */
+.zine-google-g {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; flex-shrink: 0;
+  background: #FFFFFF; border: 2px solid #1C1A17;
+}
 .zine-btn-ink { background: #1C1A17; color: #F7F2E6; }
 
 .zine-display {
@@ -544,3 +550,60 @@ a.zine-row:active,
 button.zine-row:active { background: rgba(232, 181, 58, 0.4); }
 .zine-swatch:active .zine-swatch-dot { scale: 0.92; }
 .zine-switch:active { translate: 1px 1px; }
+
+/* Newcomer tutorial (2026-12-08). The checklist's next step gets the
+   highlighter; the tour rings its target in ink + mustard and dims the rest
+   with a hard spread shadow (no blur). Reduced motion: the rule near the top
+   of this file turns the ring's movement off. */
+.zine-start-next { background: rgba(232, 181, 58, 0.35); }
+.zine-tour-ring {
+  border: 2px solid #1C1A17;
+}
+/* Beats the global "no shadows" rule the same way .zine-shadow does: a hard
+   ring and a hard spread, no blur. */
+.zine .zine-tour-ring {
+  box-shadow: 0 0 0 3px #E8B53A, 0 0 0 9999px rgba(28, 26, 23, 0.45) !important;
+  transition: top 160ms ease-out, left 160ms ease-out, width 160ms ease-out, height 160ms ease-out;
+}
+.zine-calm .zine-tour-ring { transition: none; }
+
+/* Landing walkthrough (openspec/changes/landing-desktop). Phones: a plain
+   panel; wide screens: a taped-on phone tilted 2 degrees (calm mode and
+   reduced motion straighten it through --zine-tilt). */
+.wt-phone { border: 2px solid #1C1A17; background: #FFFDF7; }
+/* The screen's paper: the outfit board's halftone (.zine-panel), no border. */
+.wt-paper {
+  background-color: #F7F2E6;
+  background-image: radial-gradient(rgba(28, 26, 23, 0.13) 1px, transparent 1.4px);
+  background-size: 7px 7px;
+}
+.wt-screen { height: 460px; }
+.wt-still { height: 460px; } /* as tall as the phone-size screen: the look clears the Wear this button */
+.wt-fade { transition: opacity 600ms ease-out; }
+@keyframes wt-flash { from { opacity: 0.9; } to { opacity: 0; } }
+.wt-flash { animation: wt-flash 450ms ease-out both; }
+.zine .zine-btn.wt-pressed { transform: translate(2px, 2px); box-shadow: 2px 2px 0 0 #1C1A17 !important; }
+.wt-cover-line.is-on { background: rgba(232, 181, 58, 0.45); }
+/* Scene 2: the receipt prints from the top; the Approved stamp lands. */
+@keyframes wt-print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -14px 0); } }
+.wt-print { animation: wt-print 600ms steps(12, end) both; }
+.wt-stamp { animation: fx-stamp 260ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+/* Calm mode: the same walkthrough, motion turned down (like the reels on Today). */
+.zine-calm .wt-flash { animation: none; opacity: 0; }
+.zine-calm .wt-print { animation-duration: 120ms; }
+@media (min-width: 1024px) {
+  .wt { width: 320px; rotate: calc(2deg * var(--zine-tilt)); }
+  /* Depth: a pasted-up mustard halftone sheet behind the phone, tilted the
+     other way (net -3 degrees; flat in calm mode). Hard edges, no blur. */
+  .wt-backdrop {
+    position: absolute; z-index: -1; top: 34px; left: -46px; right: 38px; height: 520px;
+    rotate: calc(-5deg * var(--zine-tilt));
+    background-color: #E8B53A;
+    background-image: radial-gradient(rgba(28, 26, 23, 0.22) 1.2px, transparent 1.6px);
+    background-size: 8px 8px;
+    border: 2px solid #1C1A17;
+  }
+  .wt-phone { padding: 12px 10px 18px; }
+  .zine .wt-phone { box-shadow: 6px 6px 0 0 #1C1A17 !important; }
+  .wt-screen { height: 560px; border: 2px solid #1C1A17; }
+}

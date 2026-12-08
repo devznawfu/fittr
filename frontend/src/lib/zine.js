@@ -219,7 +219,7 @@ const STAMPS = {
   accepted: { text: "YES!", tone: "yes" },
   worn: { text: "WORN", tone: "worn" },
   rejected: { text: "NOPE", tone: "nope" },
-  generated: { text: "MIXED", tone: "mixed" },
+  generated: { text: "NEW", tone: "mixed" },
 };
 export function statusStamp(status) {
   return STAMPS[status] || STAMPS.generated;

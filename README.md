@@ -14,11 +14,11 @@ University of San Carlos (DCISM). Live at **https://fittr.dcism.org**.
 
 | Screen | What you see |
 |---|---|
-| **Today** | The daily "issue": a zine cover with the weather as the cover line and today's outfit as the cover look. The look is a set of slot-machine reels made from your own clothes (cap, top, bottom, shoes, plus a jacket when it's cold). **Spin next issue** asks the engine again; you can swipe a reel to swap a piece, lock the ones you like. **Wear it** keeps the look and opens its score receipt |
-| **Snap** | A guided camera. Pick the garment type, and an outline appears with six live checks (light, steady, plain background, all in frame, fills the outline, right type). It takes the photo itself when all six turn green. "Shoot anyway" and "Choose from gallery" always work |
-| **Closet** | "The rack": every garment as a cut-out with its name, type and wear count. Pieces the AI wasn't sure about get a **CHECK ME?** sticker, and you can fix their tags |
-| **Mix** | Pick a scene (school, casual, date night, smart casual, gym) and print a fit. The result shows a **score receipt**: the score, its parts and the color rule used |
-| **You** | The library card: your saved city for the weather, °F, calm mode, sounds, back issues, closet stats, the capsule planner, sign-out and account deletion |
+| **Today** | The daily "issue": a zine cover with the weather as the cover line and today's outfit as the cover look. The look is a set of slot-machine reels made from your own clothes (cap, top, bottom, shoes, plus a jacket when it's cold). **New outfit** asks the engine again; you can swipe a reel to swap a piece, lock the ones you like. **Wear this** keeps the look and opens its score receipt |
+| **Add** | A guided camera. Pick the garment type, and an outline appears with six live checks (light, steady, plain background, all in frame, fills the outline, right type). It takes the photo itself when all six turn green. "Shoot anyway" and "Choose from gallery" always work |
+| **Closet** | Every garment as a cut-out with its name, type and wear count. Pieces the AI wasn't sure about get a **CHECK ME?** sticker, and you can fix their tags |
+| **Plan** | Pick the occasion (school, casual, date night, smart casual, gym) and tap **Make my outfit**. The result shows a **score receipt**: the score, its parts and the color rule used |
+| **Me** | Your profile: your saved city for the weather, °F, calm mode, sounds, past outfits, closet stats, the trip packing planner, sign-out and account deletion |
 
 Sign-in is **Google only**. fittr never stores a password.
 
@@ -67,7 +67,7 @@ The recommender is **rule-based on purpose** (no model is trained), in four step
 2. **Candidates:** the 8 pieces per slot closest to your taste vector (pgvector cosine distance).
 3. **Score every combination:**
    `0.40 × color harmony + 0.30 × weather fit + 0.30 × your taste − rejected pairs − recently shown`
-4. **Learn:** **Wear it** (accept) and **Wore it** feed your taste vector, a running average of the pieces you kept (worn counts 1.5×), updated in the background. **Not for me** never touches the vector; it makes that pair of pieces less likely, and the penalty halves every 30 days.
+4. **Learn:** **Wear this** (accept) and **Wore it** feed your taste vector, a running average of the pieces you kept (worn counts 1.5×), updated in the background. **Not for me** never touches the vector; it makes that pair of pieces less likely, and the penalty halves every 30 days.
 
 The details are in [CLAUDE.md](CLAUDE.md) section 8. The research behind each rule, and its limits, are in `openspec/changes/archive/2026-12-06-recommender-to-spec/design.md`.
 
@@ -132,7 +132,7 @@ flask --app run demo-seed --email you@gmail.com --photos demo_photos --city "Ceb
 ```
 
 It uploads every photo through the real API and models, then builds 6 outfits
-with the real engine and feedback, so Today, Back issues and the taste vector
+with the real engine and feedback, so Today, Past outfits and the taste vector
 aren't empty. `--reset` clears that account first (it asks before deleting).
 
 **The camera** needs HTTPS or `localhost`. Elsewhere, the page falls back to the gallery picker.
