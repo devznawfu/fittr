@@ -81,7 +81,7 @@ If the frontend called Google, Open-Meteo, the database and the worker directly,
 | # | Layer | Job | Where |
 |---|---|---|---|
 | 1 | CORS | Only the frontend origin may call the API | `__init__.py` (`flask_cors`) |
-| 2 | Rate limiter | Per-user/IP limits; tighter on auth and uploads | `@rate_limit` |
+| 2 | Rate limiter | Per-user/IP limits; tighter on auth and uploads. The IP is the connecting address, or behind proxies we run the entry the nearest one appended (`TRUSTED_PROXY_HOPS`, werkzeug `ProxyFix`); a visitor's own `X-Forwarded-For` is never trusted | `@rate_limit` |
 | 3 | JWT auth | Validate the bearer token and attach `g.user_id`. Applies to all `/api/*` except `/api/auth/*` and `/api/health` | `@jwt_required` |
 | 4 | Request validation | Pydantic schema check before the handler runs | `@validate_request(Schema)` |
 | 5 | File upload guard | Sniff the real image type (not the extension), cap the size, check dimensions | `validate_image_upload()`; the capture frame guard in `api/capture.py::_read_frame()` |
@@ -138,6 +138,8 @@ These were decided by the team. Treat them as fixed unless the team agrees to ch
 Each box runs as its own container (`docker-compose.yml`): `db`, `redis`, `minio`, `backend`, `celery-worker`, `frontend`. Services talk over standard protocols (HTTP, the Redis protocol, SQL). That gives a **service-oriented** layout that is easy to scale or replace one piece at a time.
 
 **Dev fallback (no Docker):** SQLite instead of Postgres, a local thread pool instead of Celery, and local disk with HMAC-signed URLs instead of S3. The fallback must behave the same as the real stack from the API consumer's point of view (the same **contract**).
+
+**Live deployment (team decision 2026-12-08):** https://fittr.dcism.org runs this fallback mode on the DCISM web server (Custom app hosting, no Docker, no Redis; its Postgres has no pgvector yet). Next.js listens on the subdomain's port and proxies `/api` to gunicorn on a private port; `deploy/dcism/fittr.sh` installs, runs and keeps it alive, and `docs/DEPLOY.md` is the step-by-step guide. The Docker stack stays the full version (Postgres + pgvector, Redis + Celery, MinIO).
 
 ### Source of truth (one system owns each fact)
 
@@ -372,6 +374,7 @@ The model is **not trained by us**. Check 6 uses pretrained OpenFashionCLIP **ze
 - **Backend:** `cd backend && python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt && python run.py` → http://localhost:5000
 - **Frontend:** `cd frontend && npm install && npm run dev` → http://localhost:3000
 - **Full stack:** `docker compose up --build`
+- **Live site:** `docs/DEPLOY.md` (`deploy/dcism/fittr.sh update` on the server after a merge to `main`)
 - **Tests:** `cd backend && pytest -v`. Every new endpoint gets a test, including an IDOR test (user B gets `404` on user A's resource).
 - **Spec workflow:** larger changes go through OpenSpec (`openspec/changes/<name>/` with `proposal.md`, `design.md`, `tasks.md`).
 - **Don't trust the current README's claims about SAM2/OpenFashionCLIP.** The README will be rewritten once the models are real. For actual progress, see COLLABORATORS.md.
