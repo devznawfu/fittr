@@ -12,6 +12,10 @@ from app.core.security import (
     clear_refresh_cookie,
     generate_oauth_state,
     verify_oauth_state,
+    OAUTH_NONCE_COOKIE,
+    set_oauth_nonce_cookie,
+    clear_oauth_nonce_cookie,
+    state_belongs_to_browser,
 )
 from app.core.middleware import rate_limit, audit_log
 from app.core import google_oidc
@@ -135,10 +139,12 @@ def google_auth_redirect():
         "state": state,
         "prompt": "select_account",
     }
-    return jsonify({
+    response = make_response(jsonify({
         "authorization_url": f"{GOOGLE_AUTH_URL}?{urllib.parse.urlencode(params)}",
         "state": state,
-    }), 200
+    }), 200)
+    set_oauth_nonce_cookie(response, state)
+    return response
 
 
 @auth_bp.route("/google/callback", methods=["GET", "POST"])
@@ -162,6 +168,10 @@ def google_callback():
     if not state or not verify_oauth_state(state):
         audit_log("sign_in_failed", None, {"code": "CSRF_DETECTED"})
         return _error(403, "CSRF_DETECTED", "Invalid or expired OAuth state parameter.")
+    if not state_belongs_to_browser(state, request.cookies.get(OAUTH_NONCE_COOKIE)):
+        audit_log("sign_in_failed", None, {"code": "CSRF_DETECTED", "reason": "state not started in this browser"})
+        return _error(403, "CSRF_DETECTED",
+                      "This sign-in wasn't started in this browser. Please sign in again.")
 
     if not code:
         return _error(400, "MISSING_OAUTH_CODE", "Authorization code is missing from Google callback.")
@@ -185,6 +195,7 @@ def google_callback():
         "user": user.to_dict(),
     }), 200)
     set_refresh_cookie(response, create_refresh_token(user.id))
+    clear_oauth_nonce_cookie(response)  # one sign-in per state
     return response
 
 

@@ -283,3 +283,23 @@ def test_missing_cryptography_is_a_clear_503(client, google_env, monkeypatch):
     assert cb.status_code == 503
     assert google_env["calls"] == []
     assert User.query.count() == 0
+
+
+def test_a_state_from_another_browser_is_refused(client, app, google_env):
+    """Login CSRF: an attacker's own valid state + code, replayed in a victim's
+    browser (which never started a sign-in), must not sign the victim in."""
+    attacker = app.test_client()
+    state = attacker.get("/api/auth/google").get_json()["state"]
+    res = client.get(f"/api/auth/google/callback?code=attacker-code&state={state}")
+    assert res.status_code == 403
+    assert res.get_json()["error"]["code"] == "CSRF_DETECTED"
+
+
+def test_the_nonce_cookie_is_httponly_and_cleared_after_sign_in(client, google_env):
+    res = client.get("/api/auth/google")
+    cookie = res.headers.get("Set-Cookie", "")
+    assert "oauth_nonce=" in cookie and "HttpOnly" in cookie and "Path=/api/auth" in cookie
+    state = res.get_json()["state"]
+    done = client.get(f"/api/auth/google/callback?code=abc&state={state}")
+    assert done.status_code == 200
+    assert any(c.startswith("oauth_nonce=;") for c in done.headers.getlist("Set-Cookie"))
