@@ -75,7 +75,7 @@ export function Dateline({ left, right }) {
  * column, and the bottom nav. Pages that need an account get a clear
  * "signed out" card instead of half-loaded data.
  */
-export default function ZineShell({ title, children, nav = true, requireAuth = true, wide = false, authWhat }) {
+export default function ZineShell({ title, children, nav = true, requireAuth = true, wide = false, full = false, authWhat }) {
   const { user, loading } = useAuth();
   const { calm } = usePrefs();
   const { pathname } = useRouter();
@@ -96,7 +96,7 @@ export default function ZineShell({ title, children, nav = true, requireAuth = t
       <div className="zine-checker" aria-hidden="true" />
       {/* Keyed on the route so each new page plays the short enter motion
           (CSS only; off with reduced motion, shorter in calm mode). */}
-      <main key={pathname} className={`zine-enter mx-auto px-[18px] pt-6 ${nav ? "pb-28" : "pb-10"} ${wide ? "max-w-md md:max-w-3xl" : "max-w-md"}`}>
+      <main key={pathname} className={`zine-enter mx-auto px-[18px] pt-6 ${nav ? "pb-28" : "pb-10"} ${full ? "max-w-md lg:max-w-[1150px]" : wide ? "max-w-md md:max-w-3xl" : "max-w-md"}`}>
         {body}
       </main>
       {nav && user && <BottomNav />}

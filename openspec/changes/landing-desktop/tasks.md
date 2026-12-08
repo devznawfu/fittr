@@ -755,7 +755,7 @@ git commit -m "feat(landing): the walkthrough: four scenes in a phone, pause / p
 - Consumes: `useWalkthrough`, `Walkthrough` (Task 3); `COVER_LINES` (Task 2).
 - Produces: `ZineShell` prop `full` (boolean).
 
-- [ ] **Step 1: `full` width in ZineShell**
+- [x] **Step 1: `full` width in ZineShell**
 
 In `ZineShell`'s signature add `full = false`, and give `main` this width class instead of the current `wide` expression:
 
@@ -763,7 +763,7 @@ In `ZineShell`'s signature add `full = false`, and give `main` this width class 
 ${full ? "max-w-md lg:max-w-[1150px]" : wide ? "max-w-md md:max-w-3xl" : "max-w-md"}
 ```
 
-- [ ] **Step 2: The page**
+- [x] **Step 2: The page**
 
 Replace the body of `frontend/src/pages/index.js` (keep the imports it still uses and the `signIn` logic):
 
@@ -878,12 +878,12 @@ export default function LandingPage() {
 }
 ```
 
-- [ ] **Step 3: Tests and build**
+- [x] **Step 3: Tests and build**
 
 Run: `cd frontend && npm test` then `npx next build` (Next 15 copy).
 Expected: all tests pass; `Compiled successfully`; `/` and `/login` generated.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add frontend/src/components/zine/ZineShell.js frontend/src/pages/index.js
