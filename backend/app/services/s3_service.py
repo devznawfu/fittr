@@ -126,6 +126,31 @@ class StorageService:
                     return False
             return False
 
+    def delete_user_files(self, user_id: str) -> int:
+        """Removes every stored object of one user: raw/<user>/ and
+        processed/<user>/ (account deletion). Returns how many were removed."""
+        if not user_id or "/" in user_id or user_id in (".", ".."):
+            return 0
+        removed = 0
+        for prefix in (f"raw/{user_id}/", f"processed/{user_id}/"):
+            if self.mode == "s3" and self.s3_client:
+                try:
+                    paginator = self.s3_client.get_paginator("list_objects_v2")
+                    for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+                        keys = [{"Key": obj["Key"]} for obj in page.get("Contents", [])]
+                        if keys:
+                            self.s3_client.delete_objects(Bucket=self.bucket, Delete={"Objects": keys})
+                            removed += len(keys)
+                except Exception:
+                    current_app.logger.warning(f"Storage: could not remove {prefix}", exc_info=True)
+            else:
+                folder = self.local_dir / prefix
+                if folder.is_dir():
+                    import shutil
+                    removed += sum(1 for f in folder.rglob("*") if f.is_file())
+                    shutil.rmtree(folder, ignore_errors=True)
+        return removed
+
     def generate_signed_url(self, key: str, expires_in: int = 3600) -> str:
         """
         Temporary HMAC-signed link to our own API:
