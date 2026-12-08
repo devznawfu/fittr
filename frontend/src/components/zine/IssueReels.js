@@ -140,8 +140,9 @@ function Reel({ reel, pos, row, index, locked, lockedItem, onNudge, onDragTo, on
             type="button"
             className={`zine-reel-lock ${locked ? "is-on" : ""}`}
             onClick={() => onLock(reel.slot, centre)}
+            data-tour="lock"
             aria-pressed={locked}
-            aria-label={locked ? `Unlock ${reel.slot}` : `Keep this ${reel.slot} when spinning`}
+            aria-label={locked ? `Unlock ${reel.slot}` : `Keep this ${reel.slot} when you change the rest`}
           >
             <LockIcon locked={locked} />
           </button>
@@ -257,7 +258,7 @@ export default function IssueReels({ outfit, closet, order, locks, onLock, onLin
 
   if (!reels.length) return null;
   return (
-    <div className="zine-reels relative mt-1" aria-label="Outfit reels, head to toe">
+    <div className="zine-reels relative mt-1" aria-label="Outfit reels, head to toe" data-tour="reels">
       <div className="zine-payline" aria-hidden="true" />
       {reels.map((reel, i) => (
         <Reel

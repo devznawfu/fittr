@@ -544,3 +544,15 @@ a.zine-row:active,
 button.zine-row:active { background: rgba(232, 181, 58, 0.4); }
 .zine-swatch:active .zine-swatch-dot { scale: 0.92; }
 .zine-switch:active { translate: 1px 1px; }
+
+/* Newcomer tutorial (2026-12-08). The checklist's next step gets the
+   highlighter; the tour rings its target in ink + mustard and dims the rest
+   with a hard spread shadow (no blur). Reduced motion: the rule near the top
+   of this file turns the ring's movement off. */
+.zine-start-next { background: rgba(232, 181, 58, 0.35); }
+.zine-tour-ring {
+  border: 2px solid #1C1A17;
+  box-shadow: 0 0 0 3px #E8B53A, 0 0 0 9999px rgba(28, 26, 23, 0.45);
+  transition: top 160ms ease-out, left 160ms ease-out, width 160ms ease-out, height 160ms ease-out;
+}
+.zine-calm .zine-tour-ring { transition: none; }

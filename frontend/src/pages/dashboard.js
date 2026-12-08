@@ -4,12 +4,16 @@ import { useRouter } from "next/router";
 import ZineShell from "../components/zine/ZineShell";
 import IssueCover from "../components/zine/IssueCover";
 import WeatherTag from "../components/zine/WeatherTag";
+import StartChecklist from "../components/zine/StartChecklist";
+import Tour from "../components/zine/Tour";
 import { MixErrorNotice } from "../components/zine/Notice";
 import { useAuth } from "../hooks/useAuth";
 import { useWeather } from "../hooks/useWeather";
 import { itemsApi, outfitsApi } from "../lib/api";
 import { describeMixError } from "../lib/outfitErrors";
 import { play } from "../lib/sound";
+import { usePrefs } from "../lib/prefs";
+import { checklist } from "../lib/tutorial";
 import { isSameLocalDay, issueDate, issueNumber } from "../lib/zine";
 import { exactLocks, isCustomLine, lineIds } from "../lib/reels";
 
@@ -29,6 +33,7 @@ function TodayBoard() {
   const [edition, setEdition] = useState(0); // 0 = first issue today, 1 = "B", ...
   const [rack, setRack] = useState(null); // { pieces, toCheck }
   const [closet, setCloset] = useState(null); // every piece, for the reels
+  const [history, setHistory] = useState(null); // past outfits, for the getting-started checklist
   const [locks, setLocks] = useState({}); // slot -> item kept through spins
   const [line, setLine] = useState(null); // the reels' pay line
   const [order, setOrder] = useState(null); // engine's reel order: slot -> ids, best first
@@ -45,6 +50,7 @@ function TodayBoard() {
       if (hist.status === "fulfilled") {
         const todays = (hist.value.history || []).filter((o) => isSameLocalDay(o.created_at));
         setOutfit(todays[0] || null);
+        setHistory(hist.value.history || []);
         setEdition(Math.max(0, todays.length - 1));
       }
       if (items.status === "fulfilled") {
@@ -77,6 +83,7 @@ function TodayBoard() {
       setLine(null); // the reels report the new pay line once they stop
       setOrder(res.reels || null);
       setOutfit(res.outfit);
+      setHistory((h) => [res.outfit, ...(h || [])]); // ticks "Get today's outfit" right away
     } catch (err) {
       setError(describeMixError(err));
     } finally {
@@ -150,6 +157,8 @@ function TodayBoard() {
   const reels = closet ? { closet, order, locks, onLock, onLineChange: setLine, custom, customScore } : null;
 
   const logged = outfit && outfit.status !== "generated";
+  const { startHidden } = usePrefs();
+  const start = closet && history ? checklist({ items: closet, history }) : null;
   const waitingForWeather = weatherState.loading;
   const now = new Date();
 
@@ -201,6 +210,7 @@ function TodayBoard() {
                 type="button"
                 onClick={wear}
                 data-sound="own"
+                data-tour="wear"
                 disabled={Boolean(busy)}
                 className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
               >
@@ -211,6 +221,7 @@ function TodayBoard() {
                 onClick={mix}
                 disabled={Boolean(busy) || waitingForWeather}
                 className="zine-btn zine-btn-paper zine-btn-lg"
+                data-tour="new"
               >
                 {busy === "mix" ? "Changing..." : Object.keys(locks).length ? "Change the rest" : "New outfit"}
               </button>
@@ -227,6 +238,9 @@ function TodayBoard() {
           )}
         </div>
       )}
+
+      {!loading && !startHidden && <StartChecklist list={start} closetEmpty={rack?.pieces === 0} />}
+      {outfit && closet && <Tour ready={!busy} />}
 
       <div className="mt-6 border-t-2 border-dashed border-zine-ink text-xs font-bold uppercase">
         <Link href="/history" className="zine-row flex justify-between items-center min-h-[44px]">

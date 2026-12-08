@@ -187,6 +187,16 @@ function MemberPage() {
       </p>
       <div className="mt-1 border-t-[1.5px] border-dashed border-zine-ink">
         <Row href="/onboarding">Retake the style quiz</Row>
+        <Row
+          onClick={() => {
+            // Replays the newcomer tour (and the checklist, if hidden) on Today.
+            setPref("tourDone", false);
+            setPref("startHidden", false);
+            router.push("/dashboard");
+          }}
+        >
+          Show me around again
+        </Row>
         <Row href="/history">Past outfits</Row>
         <Row href="/analytics">Closet stats</Row>
         <Row href="/capsule">Trip packing planner</Row>

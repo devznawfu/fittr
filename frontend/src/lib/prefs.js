@@ -6,8 +6,10 @@ import { useEffect, useState } from "react";
 //   calm:       less paper grain and no tilt (CLAUDE.md section 3, item 5)
 //   buzz:       vibrate when the guided camera takes the photo
 //   sound:      quiet UI sounds (Phase 6); calm mode mutes them too
+//   tourDone:   the newcomer tour on Today was finished or skipped
+//   startHidden: the getting-started checklist was hidden early
 const KEY = "fittr_prefs";
-export const DEFAULT_PREFS = { fahrenheit: false, calm: false, buzz: true, sound: true };
+export const DEFAULT_PREFS = { fahrenheit: false, calm: false, buzz: true, sound: true, tourDone: false, startHidden: false };
 
 const listeners = new Set();
 
