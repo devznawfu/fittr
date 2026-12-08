@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useAuth } from "../../hooks/useAuth";
 import { usePrefs } from "../../lib/prefs";
+import { useUiSounds } from "../../lib/uiSound";
 import NavIcon from "./NavIcons";
 
 // Bottom navigation (Thrift Zine canvas): TODAY · CLOSET · + SNAP · MIX · YOU.
@@ -78,6 +79,7 @@ export default function ZineShell({ title, children, nav = true, requireAuth = t
   const { user, loading } = useAuth();
   const { calm } = usePrefs();
   const { pathname } = useRouter();
+  useUiSounds(); // hover and press sounds for every tappable thing
 
   let body = children;
   if (requireAuth && loading) {

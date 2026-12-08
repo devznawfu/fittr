@@ -168,6 +168,7 @@ function MemberPage() {
               role="switch"
               aria-checked={Boolean(prefs[t.key])}
               aria-labelledby={`pref-${t.key}`}
+              data-sound={t.key === "sound" ? "own" : undefined}
               onClick={() => {
                 setPref(t.key, !prefs[t.key]);
                 if (t.key === "sound" && !prefs.sound) setTimeout(() => play("thud"), 0); // a sample

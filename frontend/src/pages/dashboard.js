@@ -200,6 +200,7 @@ function TodayBoard() {
               <button
                 type="button"
                 onClick={wear}
+                data-sound="own"
                 disabled={Boolean(busy)}
                 className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
               >

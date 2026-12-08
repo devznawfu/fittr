@@ -145,6 +145,7 @@ function ResultBoard({ id }) {
         <button
           type="button"
           onClick={() => feedback("rejected")}
+          data-sound="own"
           disabled={Boolean(busy)}
           aria-pressed={outfit.status === "rejected"}
           aria-label="Not for me"
@@ -157,6 +158,7 @@ function ResultBoard({ id }) {
         <button
           type="button"
           onClick={() => feedback("worn")}
+          data-sound="own"
           disabled={Boolean(busy)}
           aria-pressed={outfit.status === "worn"}
           className="zine-btn zine-btn-paper zine-btn-lg"
@@ -166,6 +168,7 @@ function ResultBoard({ id }) {
         <button
           type="button"
           onClick={() => feedback("accepted")}
+          data-sound="own"
           disabled={Boolean(busy)}
           aria-pressed={outfit.status === "accepted"}
           className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
