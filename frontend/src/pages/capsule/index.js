@@ -9,12 +9,15 @@ import { useAuth } from "../../hooks/useAuth";
 import { outfitsApi, weatherApi } from "../../lib/api";
 import { displayName } from "../../lib/zine";
 
-const TRIP_STYLES = [
-  { id: "casual", label: "Casual trip" },
+// What each day is for. The planner packs for every one and dresses each day
+// for its own (backend app/services/occasion.py).
+const DAY_KINDS = [
+  { id: "casual", label: "Casual" },
   { id: "travel", label: "Transit" },
-  { id: "work", label: "Work / conference" },
-  { id: "formal", label: "Formal event" },
+  { id: "work", label: "Work" },
+  { id: "formal", label: "Formal" },
 ];
+const KIND_LABEL = Object.fromEntries(DAY_KINDS.map((k) => [k.id, k.label]));
 const MIN_DAYS = 2;
 const MAX_DAYS = 14;
 
@@ -22,7 +25,7 @@ const MAX_DAYS = 14;
 const asPiece = (it) => ({ ...it, processed_image_url: it.image_url, color: it.color || it.primary_color });
 
 function blankDay(day) {
-  return { day, temperature: 20, condition: "Clear", is_raining: false };
+  return { day, temperature: 20, condition: "Clear", is_raining: false, occasion: "casual" };
 }
 
 /**
@@ -32,7 +35,6 @@ function blankDay(day) {
  */
 function Planner() {
   const [days, setDays] = useState(3);
-  const [style, setStyle] = useState("casual");
   const [forecast, setForecast] = useState([1, 2, 3].map(blankDay));
   const [seeded, setSeeded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -68,7 +70,7 @@ function Planner() {
     setLoading(true);
     setError("");
     try {
-      const res = await outfitsApi.generateCapsule(days, style, forecast);
+      const res = await outfitsApi.generateCapsule(days, "casual", forecast);
       setCapsule(res.capsule);
       setPacked({});
     } catch (err) {
@@ -80,6 +82,9 @@ function Planner() {
 
   const manifest = capsule?.packing_manifest || [];
   const packedCount = manifest.filter((it) => packed[it.id]).length;
+  const kinds = [...new Set((capsule?.schedule || []).map((d) => d.occasion).filter(Boolean))]
+    .map((k) => (KIND_LABEL[k] || k).toLowerCase())
+    .join(", ");
 
   return (
     <>
@@ -113,15 +118,7 @@ function Planner() {
         </div>
       </section>
 
-      <div className="zine-tabs mt-4" role="group" aria-label="Trip style">
-        {TRIP_STYLES.map((s) => (
-          <button key={s.id} type="button" className="zine-tab" aria-pressed={style === s.id} onClick={() => setStyle(s.id)}>
-            {s.label}
-          </button>
-        ))}
-      </div>
-
-      <h2 className="text-[11px] font-bold uppercase mt-4">Trip weather (°C, you fill it in)</h2>
+      <h2 className="text-[11px] font-bold uppercase mt-4">Each day: what it&apos;s for and the weather (°C)</h2>
       <p className="text-[11px] text-zine-ink-muted">
         {seeded ? "Day 1 starts from today's weather. Change any day." : "No live weather here, so set each day yourself."}
       </p>
@@ -129,6 +126,21 @@ function Planner() {
         {forecast.map((d, i) => (
           <li key={d.day} className="border-2 border-zine-ink bg-zine-paper-light p-1.5 text-[11px]">
             <span className="block font-bold">DAY {d.day}</span>
+            <label className="sr-only" htmlFor={`kind-${d.day}`}>
+              Day {d.day} is for
+            </label>
+            <select
+              id={`kind-${d.day}`}
+              value={d.occasion}
+              onChange={(e) => updateDay(i, "occasion", e.target.value)}
+              className="zine-input text-xs px-1.5 mt-1 font-bold uppercase"
+            >
+              {DAY_KINDS.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
             <label className="sr-only" htmlFor={`temp-${d.day}`}>
               Day {d.day} temperature in °C
             </label>
@@ -163,7 +175,7 @@ function Planner() {
           <section aria-label="Packing list" className="zine-receipt zine-rot mt-8 px-4 pt-4" style={{ "--r": "-0.6deg" }}>
             <p className="zine-display text-2xl text-center">packing list</p>
             <p className="text-[10px] text-center text-zine-ink-muted uppercase tracking-widest">
-              {days} days · {style} · {packedCount}/{manifest.length} packed
+              {days} days · {kinds || "casual"} · {packedCount}/{manifest.length} packed
             </p>
             <div className="zine-dashed my-3" />
             <ul className="space-y-1">
@@ -206,6 +218,7 @@ function Planner() {
                 <span className="flex-1 min-w-0">
                   <span className="block zine-display text-[22px]">Day {day.day}</span>
                   <span className="block text-[10px] font-bold uppercase">
+                    {day.occasion ? `${KIND_LABEL[day.occasion] || day.occasion} · ` : ""}
                     {day.weather?.temperature}°C · {day.weather?.condition}
                     {day.weather?.is_raining ? " · rain" : ""}
                   </span>

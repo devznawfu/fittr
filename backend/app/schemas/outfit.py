@@ -41,6 +41,8 @@ class DayForecastSchema(BaseModel):
     temperature: float = Field(20.0, description="Temperature in Celsius")
     condition: Optional[str] = "Clear"
     is_raining: bool = False
+    # What the day is for (trip planner). None = the trip's occasion.
+    occasion: Optional[Literal["casual", "travel", "work", "formal"]] = None
 
 class CapsuleGenerateSchema(BaseModel):
     days: int = Field(3, ge=2, le=14, description="Trip duration in days (2 to 14)")

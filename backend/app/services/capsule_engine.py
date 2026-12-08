@@ -4,6 +4,14 @@ from app.models.item import Item
 from app.models.capsule import Capsule
 from app.models.base import db
 from app.services.ai_engine import ai_engine, cosine_similarity, shoes_over_socks
+from app.services.occasion import (OCCASION_LABEL, coverage, mean_fit, normalize_occasion, occasion_fit,
+                                   pick_for_occasions)
+
+# How much the days' occasions weigh against color harmony when choosing what
+# to pack, and against harmony + weather when dressing each day.
+OCCASION_SET_WEIGHT = 0.3
+OCCASION_DAY_WEIGHT = 0.6
+DRESSY = ("work", "formal")
 
 class CapsuleEngine:
     """
@@ -27,6 +35,9 @@ class CapsuleEngine:
         forecast: Optional[List[Dict[str, Any]]] = None
     ) -> Optional[Dict[str, Any]]:
         days = max(2, min(14, int(days)))
+        # Each day may have its own occasion (casual, travel, work, formal);
+        # a day without one takes the trip's.
+        trip_occasion = normalize_occasion(occasion)
 
         # 1. Normalize forecast
         itinerary_forecast = []
@@ -51,7 +62,9 @@ class CapsuleEngine:
                     "is_raining": False,
                     "condition": "Pleasant"
                 }
+            fc["occasion"] = normalize_occasion(fc.get("occasion"), trip_occasion)
             itinerary_forecast.append(fc)
+        day_occasions = [f["occasion"] for f in itinerary_forecast]
 
         min_temp = min(f["temperature"] for f in itinerary_forecast)
         max_temp = max(f["temperature"] for f in itinerary_forecast)
@@ -97,49 +110,46 @@ class CapsuleEngine:
             target_tops = min(6, len(tops))
             target_shoes = min(2, len(shoes))
 
-        # 4. Solve for optimal interchangeable set of bottoms and tops
+        # A trip that mixes dressy days (work, formal) with casual or transit
+        # days packs a second pair of shoes if there is one: dress shoes don't
+        # walk an airport, sneakers don't go to a wedding.
+        if any(o in DRESSY for o in day_occasions) and any(o not in DRESSY for o in day_occasions):
+            target_shoes = min(len(shoes), max(target_shoes, 2))
+
+        # 4. Solve for an interchangeable set of bottoms and tops that also
+        # covers every day's occasion (a formal day needs something formal).
         best_bottoms = []
         best_tops = []
         best_score = -1.0
+        best_harmony = 0.0
 
-        # Try all bottom combinations of size target_bottoms (capped to top candidates if large)
         bottom_combos = list(itertools.combinations(bottoms, target_bottoms)) if target_bottoms > 0 else [()]
         if not bottom_combos:
             bottom_combos = [tuple(bottoms)]
 
         for b_cand in bottom_combos:
             b_list = list(b_cand)
-            # Evaluate tops against this bottom candidate set
-            top_candidates = []
+            # A top should go with at least min(2, len(b_list)) of these bottoms;
+            # one that doesn't can still be packed, at a cost.
+            req_valid = min(2, len(b_list))
+            top_base = {}
             for t in tops:
-                # Check interchangeability constraint:
-                # Top must form valid harmonic outfit with at least min(2, len(b_list)) bottoms
                 harmonies = [self._pair_harmony(t, b) for b in b_list]
                 valid_count = sum(1 for h in harmonies if h >= 0.55)
-                req_valid = min(2, len(b_list))
-                if valid_count >= req_valid or len(tops) <= target_tops:
-                    avg_h = sum(harmonies) / max(1, len(harmonies))
-                    top_candidates.append((t, avg_h))
+                avg_h = sum(harmonies) / max(1, len(harmonies))
+                interchangeable = valid_count >= req_valid or len(tops) <= target_tops
+                top_base[t.id] = avg_h - (0.0 if interchangeable else 0.2)
 
-            # If not enough tops satisfied the threshold, fallback to ranking all tops
-            if len(top_candidates) < target_tops:
-                ranked_all = []
-                for t in tops:
-                    harmonies = [self._pair_harmony(t, b) for b in b_list]
-                    avg_h = sum(harmonies) / max(1, len(harmonies))
-                    ranked_all.append((t, avg_h))
-                ranked_all.sort(key=lambda x: x[1], reverse=True)
-                top_candidates = ranked_all
+            chosen_tops = pick_for_occasions(tops, target_tops, day_occasions, top_base)
 
-            top_candidates.sort(key=lambda x: x[1], reverse=True)
-            chosen_tops = [t for t, _ in top_candidates[:target_tops]]
-
-            # Score this (bottoms, tops) selection
             if chosen_tops and b_list:
                 total_h = sum(self._pair_harmony(t, b) for t in chosen_tops for b in b_list)
                 avg_set_score = total_h / (len(chosen_tops) * len(b_list))
-                if avg_set_score > best_score:
-                    best_score = avg_set_score
+                fit = (coverage(chosen_tops, day_occasions) + coverage(b_list, day_occasions)) / 2
+                set_score = avg_set_score + OCCASION_SET_WEIGHT * fit
+                if set_score > best_score:
+                    best_score = set_score
+                    best_harmony = avg_set_score
                     best_bottoms = b_list
                     best_tops = chosen_tops
 
@@ -149,21 +159,25 @@ class CapsuleEngine:
         if not best_bottoms:
             best_bottoms = bottoms[:target_bottoms]
 
-        # 5. Footwear selection
+        # 5. Footwear: rain-safe first when rain is forecast, then the pairs
+        # that suit the days' occasions and go with the packed colors.
         selected_shoes = []
         if shoes and target_shoes > 0:
-            # If rain is forecasted, prioritize rain-safe footwear
+            shoe_cands = shoes
             if has_rain:
                 rain_shoes = [s for s in shoes if (s.weather_suitability or {}).get("rain_safe", True)]
                 if rain_shoes:
-                    selected_shoes = rain_shoes[:target_shoes]
-            if not selected_shoes:
-                # Score versatility with selected tops & bottoms
-                def shoe_score(s):
-                    return sum(ai_engine.calculate_color_harmony([s.primary_color, it.primary_color])
-                               for it in (best_tops + best_bottoms) if it.primary_color and s.primary_color)
-                shoes_sorted = sorted(shoes, key=shoe_score, reverse=True)
-                selected_shoes = shoes_sorted[:target_shoes]
+                    shoe_cands = rain_shoes
+            packed = [it for it in (best_tops + best_bottoms) if it.primary_color]
+
+            def shoe_base(s):
+                if not packed or not s.primary_color:
+                    return 0.5
+                return sum(ai_engine.calculate_color_harmony([s.primary_color, it.primary_color])
+                           for it in packed) / len(packed)
+
+            selected_shoes = pick_for_occasions(shoe_cands, target_shoes, day_occasions,
+                                                {s.id: shoe_base(s) for s in shoe_cands})
 
         # 6. Outerwear selection
         selected_outers = []
@@ -178,6 +192,13 @@ class CapsuleEngine:
                     selected_outers = outers[:target_outers]
             elif min_temp < 18.0:
                 selected_outers = outers[:1]
+
+        # A work or formal day packs a dressy layer (blazer, coat) if there is one.
+        dressy_days = [o for o in day_occasions if o in DRESSY]
+        if outers and dressy_days:
+            dressy = max(outers, key=lambda o: mean_fit(o, dressy_days))
+            if mean_fit(dressy, dressy_days) >= 0.8 and dressy not in selected_outers:
+                selected_outers.append(dressy)
 
         # Check rain requirement compliance:
         # If rain forecasted, verify that either selected outerwear is rain-safe or footwear is rain-safe
@@ -206,6 +227,7 @@ class CapsuleEngine:
             day_num = day_fc["day"]
             temp_c = day_fc["temperature"]
             is_rain = bool(day_fc.get("is_raining")) or "rain" in day_fc.get("condition", "").lower()
+            occ = day_fc["occasion"]
 
             # Rank candidate pairs for this day's weather
             scored_pairs = []
@@ -215,6 +237,7 @@ class CapsuleEngine:
                 weather_t = ai_engine.calculate_weather_compatibility(t, temp_c, is_rain)
                 weather_b = ai_engine.calculate_weather_compatibility(b, temp_c, is_rain)
                 pair_score = base_harmony * 0.45 + (weather_t + weather_b) * 0.35
+                pair_score += OCCASION_DAY_WEIGHT * (occasion_fit(t, occ) + occasion_fit(b, occ)) / 2
 
                 # Rotation penalty: penalize wearing the exact same pair again if other pairs exist
                 times_used = used_pairs.count(pair_key)
@@ -235,25 +258,32 @@ class CapsuleEngine:
             last_top_id = chosen_top.id
             last_bottom_id = chosen_bottom.id
 
-            # Determine daily footwear
+            # Daily footwear: rain-safe on a rainy day, then the pair that suits
+            # the day's occasion; ties rotate through the packed pairs.
             daily_shoe = None
             if selected_shoes:
+                cands = selected_shoes
                 if is_rain:
-                    # Pick rain-safe shoe if available
                     r_shoes = [s for s in selected_shoes if (s.weather_suitability or {}).get("rain_safe", True)]
-                    daily_shoe = r_shoes[0] if r_shoes else selected_shoes[0]
-                else:
-                    daily_shoe = selected_shoes[(day_num - 1) % len(selected_shoes)]
+                    cands = r_shoes or selected_shoes
+                rotation = selected_shoes[(day_num - 1) % len(selected_shoes)]
+                daily_shoe = max(cands, key=lambda s: (round(occasion_fit(s, occ), 2), s is rotation))
 
-            # Determine daily outerwear
+            # Daily outerwear: cold or rain first (rain-safe on a rainy day);
+            # otherwise a work or formal day below 26 C wears the dressy layer.
             daily_outer = None
             if selected_outers:
                 if temp_c < 14.0 or is_rain:
+                    cands = selected_outers
                     if is_rain:
                         r_outers = [o for o in selected_outers if (o.weather_suitability or {}).get("rain_safe", True)]
-                        daily_outer = r_outers[0] if r_outers else selected_outers[0]
-                    else:
-                        daily_outer = selected_outers[(day_num - 1) % len(selected_outers)]
+                        cands = r_outers or selected_outers
+                    rotation = selected_outers[(day_num - 1) % len(selected_outers)]
+                    daily_outer = max(cands, key=lambda o: (round(occasion_fit(o, occ), 2), o is rotation))
+                elif occ in DRESSY and temp_c < 26.0:
+                    dressy = max(selected_outers, key=lambda o: occasion_fit(o, occ))
+                    if occasion_fit(dressy, occ) >= 0.8:
+                        daily_outer = dressy
 
             day_items = [chosen_top, chosen_bottom]
             if daily_shoe:
@@ -274,6 +304,7 @@ class CapsuleEngine:
 
             day_entry = {
                 "day": day_num,
+                "occasion": occ,
                 "date_offset": day_num - 1,
                 "weather": day_fc,
                 "item_ids": [it.id for it in day_items],
@@ -288,7 +319,7 @@ class CapsuleEngine:
                     for it in day_items
                 ],
                 "harmony_score": round(daily_harmony, 2),
-                "style_notes": " · ".join(layering_notes) if layering_notes else f"Harmonized {occasion} outfit"
+                "style_notes": " · ".join(layering_notes) if layering_notes else f"Harmonized {OCCASION_LABEL[occ]} outfit"
             }
             schedule.append(day_entry)
 
@@ -318,15 +349,18 @@ class CapsuleEngine:
             "footwear_count": len(selected_shoes),
             "outerwear_count": len(selected_outers),
             "distinct_outfits_count": len(distinct_combinations),
-            "interchangeability_score": round(max(0.5, best_score), 2),
+            "interchangeability_score": round(max(0.5, best_harmony), 2),
             "rain_prepared": any((it.weather_suitability or {}).get("rain_safe", True) for it in (selected_outers + selected_shoes)) if has_rain else True,
             "cold_prepared": len(selected_outers) > 0 if needs_outerwear else True
         }
 
+        distinct = list(dict.fromkeys(day_occasions))
+        trip_label = OCCASION_LABEL[distinct[0]].title() if len(distinct) == 1 else "Mixed"
         return {
-            "name": f"{days}-Day {occasion.title()} Capsule",
+            "name": f"{days}-Day {trip_label} Capsule",
             "days": days,
-            "occasion": occasion,
+            # One occasion for the whole trip, else "mixed" (each day has its own).
+            "occasion": distinct[0] if len(distinct) == 1 else "mixed",
             "item_ids": [it.id for it in all_capsule_items],
             "packing_manifest": manifest,
             "schedule": schedule,
