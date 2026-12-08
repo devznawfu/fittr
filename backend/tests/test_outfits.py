@@ -193,3 +193,17 @@ def test_score_breakdown_is_stored_with_the_outfit(client, auth_headers, weather
 
     history = client.get("/api/outfits/history", headers=auth_headers).get_json()["history"]
     assert history[0]["metrics"] == generated
+
+
+def test_is_favorite_must_be_a_real_boolean(client, auth_headers):
+    """bool("false") is True: a string must be refused, not read as yes."""
+    from app.models.user import User
+    from tests.conftest import make_item, make_outfit
+    user = User.query.filter_by(email="testuser@fittr.dev").first()
+    outfit = make_outfit(user, [make_item(user, "upperwear"), make_item(user, "lowerwear")])
+    resp = client.post("/api/outfits/favorites", headers=auth_headers,
+                       json={"outfit_id": outfit.id, "is_favorite": "false"})
+    assert resp.status_code == 400
+    assert resp.get_json()["error"]["code"] == "VALIDATION_ERROR"
+    ok = client.post("/api/outfits/favorites", headers=auth_headers, json={"outfit_id": outfit.id, "is_favorite": True})
+    assert ok.status_code == 200 and ok.get_json()["outfit"]["is_favorite"] is True

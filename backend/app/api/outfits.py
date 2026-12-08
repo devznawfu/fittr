@@ -311,6 +311,9 @@ def toggle_favorite():
         return jsonify({"error": {"code": "OUTFIT_NOT_FOUND", "message": "Outfit not found."}}), 404
 
     target_state = body.get("is_favorite")
+    if target_state is not None and not isinstance(target_state, bool):
+        return jsonify({"error": {"code": "VALIDATION_ERROR",
+                                  "message": "is_favorite must be true or false."}}), 400
     if target_state is None:
         outfit.is_favorite = not outfit.is_favorite
     else:
