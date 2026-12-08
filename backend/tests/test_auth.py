@@ -265,3 +265,21 @@ def test_user_onboarding(client, auth_headers):
     assert user_data["style_preference"] == "minimalist"
     assert user_data["onboarding_completed"] is True
 
+
+
+def test_missing_cryptography_is_a_clear_503(client, google_env, monkeypatch):
+    """Without the cryptography package, Google's RS256 signature can't be
+    checked. Say so up front instead of crashing at the callback."""
+    from app.core import google_oidc
+
+    monkeypatch.setattr(google_oidc, "crypto_available", lambda: False)
+    res = client.get("/api/auth/google")
+    assert res.status_code == 503
+    body = res.get_json()["error"]
+    assert body["code"] == "SIGN_IN_UNAVAILABLE"
+    assert "cryptography" in body["message"]
+
+    cb = client.get("/api/auth/google/callback?code=abc&state=x")
+    assert cb.status_code == 503
+    assert google_env["calls"] == []
+    assert User.query.count() == 0
