@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { buildReels, easeOut, isCustomLine, payLine, spinSteps, stopTimes, wrap } from "../src/lib/reels.js";
+import { buildReels, easeOut, exactLocks, isCustomLine, lineIds, payLine, spinSteps, stopTimes, wrap } from "../src/lib/reels.js";
 
 const closet = [
   { id: "tee", category: "upperwear", status: "ready" },
@@ -75,4 +75,21 @@ test("reels stop head to toe inside the 900 ms motion budget", () => {
   assert.equal(easeOut(0), 0);
   assert.equal(easeOut(1), 1);
   assert.ok(easeOut(0.5) > 0.5, "fast start, soft stop");
+});
+
+test("the engine's ranking orders a reel, best swap first", () => {
+  const reels = buildReels(outfit, closet, { bottom: ["jeans", "shorts"], top: ["polo"] });
+  const top = reels.find((r) => r.slot === "top");
+  assert.deepEqual(top.items.map((i) => i.id), ["polo", "tee"], "unranked pieces go after");
+  assert.equal(top.items[top.pick].id, "polo");
+  const flipped = buildReels(outfit, closet, { bottom: ["shorts", "jeans"] }).find((r) => r.slot === "bottom");
+  assert.deepEqual(flipped.items.map((i) => i.id), ["shorts", "jeans"]);
+  assert.equal(flipped.items[flipped.pick].id, "jeans", "the pick follows the outfit, not the order");
+});
+
+test("a line becomes ids for /score, and exact locks for saving it", () => {
+  const line = { top: { id: "polo" }, bottom: { id: "jeans" } };
+  assert.deepEqual(lineIds(line), { top: "polo", bottom: "jeans" });
+  assert.deepEqual(exactLocks(line), { top: "polo", bottom: "jeans", outerwear: null, accessory: null, footwear: null });
+  assert.equal(exactLocks({ ...line, footwear: { id: "sneakers" } }).footwear, "sneakers");
 });

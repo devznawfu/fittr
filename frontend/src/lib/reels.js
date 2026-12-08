@@ -1,4 +1,4 @@
-// The issue reels (prototype, 2026-12-08): one slot-machine reel of your own
+// The issue reels (2026-12-08): one slot-machine reel of your own
 // clothes per body part. The pay line (each reel's centre piece) is the look.
 // Pure helpers, so `npm test` covers the maths; the component is IssueReels.
 
@@ -20,11 +20,13 @@ function usable(item) {
 
 /**
  * Reels for an outfit: one per slot the outfit fills, head to toe. Each reel
- * holds the closet's ready pieces for that slot in a stable order (so a spin
- * looks like a real reel), always including the outfit's own piece. Shoes
- * win over socks, as in the engine (CLAUDE.md section 8 step 1).
+ * holds the closet's ready pieces for that slot, always including the
+ * outfit's own piece. Shoes win over socks, as in the engine (CLAUDE.md
+ * section 8 step 1). With the engine's `order` (slot -> item ids, best swap
+ * first) a reel follows it, so the next piece is the next-best swap; pieces
+ * the engine didn't rank go after, in closet order.
  */
-export function buildReels(outfit, closet) {
+export function buildReels(outfit, closet, order = null) {
   const picks = {};
   (outfit?.items || []).forEach((it) => {
     picks[slotOf(it)] = picks[slotOf(it)] || it;
@@ -36,6 +38,14 @@ export function buildReels(outfit, closet) {
       if (shoes.length) items = shoes;
     }
     if (!items.some((it) => it.id === picks[slot].id)) items = [picks[slot], ...items];
+    const ranked = order?.[slot];
+    if (ranked?.length) {
+      const rank = new Map(ranked.map((id, i) => [id, i]));
+      items = items
+        .map((it, i) => [rank.has(it.id) ? rank.get(it.id) : ranked.length + i, it])
+        .sort((a, b) => a[0] - b[0])
+        .map(([, it]) => it);
+    }
     return { slot, items, pick: items.findIndex((it) => it.id === picks[slot].id) };
   });
 }
@@ -82,4 +92,21 @@ export function stopTimes(count, first = 480, total = 880) {
   if (count <= 1) return [first];
   const gap = (total - first) / (count - 1);
   return Array.from({ length: count }, (_, i) => Math.round(first + i * gap));
+}
+
+/** slot -> item id for a pay line (what /generate's `locked` and /score take). */
+export function lineIds(line) {
+  return Object.fromEntries(Object.entries(line || {}).filter(([, it]) => it).map(([slot, it]) => [slot, it.id]));
+}
+
+/**
+ * `locked` for saving exactly this line: every slot on the line, and null for
+ * the optional slots it leaves empty, so the engine adds nothing of its own.
+ */
+export function exactLocks(line) {
+  const ids = lineIds(line);
+  ["outerwear", "accessory", "footwear"].forEach((slot) => {
+    if (!(slot in ids)) ids[slot] = null;
+  });
+  return ids;
 }

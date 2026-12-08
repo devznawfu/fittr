@@ -152,18 +152,18 @@ function Reel({ reel, pos, row, index, locked, lockedItem, onNudge, onDragTo, on
 }
 
 /**
- * The issue reels (prototype): the outfit as slot-machine reels of your own
+ * The issue reels: the outfit as slot-machine reels of your own
  * clothes, one per body part. The pay line (each reel's centre) is the look.
  * A new outfit spins every unlocked reel; they stop head to toe on the
  * engine's picks inside 900 ms. Swipe, drag or use the arrows to change a
  * piece; the lock keeps a piece through the next spin.
  *
- * Prototype limits (the engine step adds them): the engine doesn't know about
- * locks yet, and a swiped line has no score of its own.
+ * With the engine's `order` each reel runs best swap first, so the next piece
+ * along is the next-best choice. Locks go to the engine on the next spin.
  */
-export default function IssueReels({ outfit, closet, locks, onLock, onLineChange, interactive = true }) {
+export default function IssueReels({ outfit, closet, order, locks, onLock, onLineChange, interactive = true }) {
   const { level, sound } = useMotion();
-  const reels = useMemo(() => buildReels(outfit, closet), [outfit, closet]);
+  const reels = useMemo(() => buildReels(outfit, closet, order), [outfit, closet, order]);
   const [pos, setPos] = useState(() => Object.fromEntries(reels.map((r) => [r.slot, r.pick])));
   const posRef = useRef(pos);
   posRef.current = pos;

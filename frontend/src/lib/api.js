@@ -235,10 +235,19 @@ const FEEDBACK_ACTION = { accepted: "accept", rejected: "reject", worn: "worn" }
 export const outfitsApi = {
   // The server fetches the weather itself. Send device coordinates only when
   // the user has no saved city; otherwise the saved city is used.
-  generateOutfit: ({ occasion, lat, lon } = {}) =>
+  // `locked` (issue reels): slot -> item id kept through the spin; null keeps
+  // an optional slot empty. The response adds `reels`: slot -> ids, best first.
+  generateOutfit: ({ occasion, lat, lon, locked } = {}) =>
     apiRequest("/api/outfits/generate", {
       method: "POST",
-      body: JSON.stringify({ occasion, lat, lon }),
+      body: JSON.stringify({ occasion, lat, lon, locked }),
+    }),
+
+  // Live score for a look built on the reels (slot -> item id). Read only.
+  scoreOutfit: ({ items, lat, lon }) =>
+    apiRequest("/api/outfits/score", {
+      method: "POST",
+      body: JSON.stringify({ items, lat, lon }),
     }),
 
   getOutfit: (id) => apiRequest(`/api/outfits/${id}`),

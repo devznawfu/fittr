@@ -11,7 +11,7 @@ import { itemsApi, outfitsApi } from "../lib/api";
 import { describeMixError } from "../lib/outfitErrors";
 import { play } from "../lib/sound";
 import { isSameLocalDay, issueDate, issueNumber } from "../lib/zine";
-import { isCustomLine } from "../lib/reels";
+import { exactLocks, isCustomLine, lineIds } from "../lib/reels";
 
 /**
  * TODAY: the daily issue (Phase 6). Today's latest fit is the cover look of a
@@ -31,6 +31,8 @@ function TodayBoard() {
   const [closet, setCloset] = useState(null); // every piece, for the reels
   const [locks, setLocks] = useState({}); // slot -> item kept through spins
   const [line, setLine] = useState(null); // the reels' pay line
+  const [order, setOrder] = useState(null); // engine's reel order: slot -> ids, best first
+  const [lineScore, setLineScore] = useState(null); // { key, score } for a line you built
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null); // "mix" | "wear"
   const [error, setError] = useState(null);
@@ -57,26 +59,50 @@ function TodayBoard() {
     };
   }, []);
 
+  // The server fetches the weather; send device coordinates only when there
+  // is no saved city (same rule as the Mix page).
+  const location = useCallback(
+    () => (!savedCity && coords ? { lat: coords.lat, lon: coords.lon } : {}),
+    [coords, savedCity]
+  );
+
   const mix = useCallback(async () => {
     setBusy("mix");
     setError(null);
     try {
-      // The server fetches the weather; send device coordinates only when
-      // there is no saved city (same rule as the Mix page).
-      const location = !savedCity && coords ? { lat: coords.lat, lon: coords.lon } : {};
-      const res = await outfitsApi.generateOutfit({ occasion: outfit?.occasion || "casual", ...location });
+      // Locked reels go to the engine, which picks the rest around them.
+      const locked = Object.keys(locks).length ? lineIds(locks) : undefined;
+      const res = await outfitsApi.generateOutfit({ occasion: outfit?.occasion || "casual", ...location(), locked });
       if (outfit) setEdition((n) => n + 1);
       setLine(null); // the reels report the new pay line once they stop
+      setOrder(res.reels || null);
       setOutfit(res.outfit);
     } catch (err) {
       setError(describeMixError(err));
     } finally {
       setBusy(null);
     }
-  }, [coords, savedCity, outfit]);
+  }, [location, outfit, locks]);
 
   const wear = async () => {
     play("thud");
+    if (custom) {
+      // Your own mix: save exactly this line (every slot locked), then log it.
+      setBusy("wear");
+      try {
+        const res = await outfitsApi.generateOutfit({
+          occasion: outfit.occasion || "casual",
+          ...location(),
+          locked: exactLocks(line),
+        });
+        await outfitsApi.submitFeedback(res.outfit.id, "accepted");
+        router.push(`/roulette/result/${res.outfit.id}`);
+      } catch (err) {
+        setBusy(null);
+        setError({ title: "Couldn't save your mix", text: err.message, retry: false });
+      }
+      return;
+    }
     if (outfit.status !== "accepted" && outfit.status !== "worn") {
       setBusy("wear");
       try {
@@ -99,7 +125,29 @@ function TodayBoard() {
     });
   }, []);
   const custom = Boolean(outfit && line && isCustomLine(line, outfit));
-  const reels = closet ? { closet, locks, onLock, onLineChange: setLine, custom } : null;
+  const lineKey = custom ? JSON.stringify(lineIds(line)) : null;
+
+  // A line you built gets its own score, live (read only on the server). A
+  // short wait first, so a quick run of swipes asks once.
+  useEffect(() => {
+    if (!lineKey) return undefined;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await outfitsApi.scoreOutfit({ items: JSON.parse(lineKey), ...location() });
+        if (alive) setLineScore({ key: lineKey, score: res.score });
+      } catch {
+        // No score: the seal keeps its "?".
+      }
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [lineKey, location]);
+
+  const customScore = lineScore && lineScore.key === lineKey ? lineScore.score : null;
+  const reels = closet ? { closet, order, locks, onLock, onLineChange: setLine, custom, customScore } : null;
 
   const logged = outfit && outfit.status !== "generated";
   const waitingForWeather = weatherState.loading;
@@ -152,11 +200,10 @@ function TodayBoard() {
               <button
                 type="button"
                 onClick={wear}
-                disabled={Boolean(busy) || custom}
-                title={custom ? "Saving your own mix comes with the engine step" : undefined}
+                disabled={Boolean(busy)}
                 className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
               >
-                {busy === "wear" ? "Logging..." : custom ? "Your mix" : logged ? "Open it →" : "Wear it →"}
+                {busy === "wear" ? "Logging..." : custom ? "Wear your mix →" : logged ? "Open it →" : "Wear it →"}
               </button>
               <button
                 type="button"

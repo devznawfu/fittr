@@ -63,6 +63,7 @@ function Cover({ outfit, weather, edition, fx, stamp = false, reels = null }) {
         <IssueReels
           outfit={outfit}
           closet={reels.closet}
+          order={reels.order}
           locks={reels.locks}
           onLock={reels.onLock}
           onLineChange={reels.onLineChange}
@@ -82,7 +83,7 @@ function Cover({ outfit, weather, edition, fx, stamp = false, reels = null }) {
           style={stamp || reels ? { "--stamp-delay": `${reels ? REEL_STAMP_AT : STAMP_AT}ms` } : undefined}
         >
           {reels?.custom ? (
-            <Seal big="?" caption="your pick" size={76} />
+            <Seal big={scorePercent(reels.customScore) ?? "?"} caption="your mix" size={76} />
           ) : (
             <Seal
               big={logged ? statusStamp(outfit.status).text : score ?? "—"}
