@@ -92,6 +92,13 @@ class Config:
     # Load the models at start (worker or local pool) instead of on the first upload.
     CV_WARM_UP = os.getenv("CV_WARM_UP", "true").strip().lower() in ("1", "true", "yes")
 
+    # How many proxies in front of the API we run and trust to append the
+    # visitor's address to X-Forwarded-For. 0 (default): ignore the header and
+    # use the connecting address. 1 on the DCISM server, where Apache appends
+    # it (Next.js passes the header through unchanged). Never more than the
+    # proxies really there: a higher number lets visitors pick their address.
+    TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS") or 0)
+
     # Rate Limiting
     RATELIMIT_AUTH = os.getenv("RATELIMIT_AUTH", "15/minute")
     RATELIMIT_UPLOADS = os.getenv("RATELIMIT_UPLOADS", "20/minute")

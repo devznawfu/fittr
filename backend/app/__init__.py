@@ -2,6 +2,7 @@ import os
 import logging
 from flask import Flask, jsonify
 from flask_cors import CORS
+from werkzeug.middleware.proxy_fix import ProxyFix
 from app.config import Config, DEV_ONLY_SECRET_PREFIX
 from app.models.base import db
 from app.core.middleware import register_error_handlers
@@ -52,6 +53,13 @@ def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
     _require_production_secrets(app)
+
+    # Behind proxies we run (the DCISM server: Apache -> Next.js -> here),
+    # take the visitor's address from the X-Forwarded-For entry the nearest
+    # trusted proxy appended, never from what the visitor sent.
+    hops = int(app.config.get("TRUSTED_PROXY_HOPS") or 0)
+    if hops > 0:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops)
 
     # Configure structured logging
     logging.basicConfig(

@@ -109,6 +109,13 @@ class InMemoryRateLimiter:
 
 rate_limiter = InMemoryRateLimiter()
 
+
+def client_ip() -> str:
+    """The visitor's address. Behind trusted proxies, ProxyFix (create_app,
+    TRUSTED_PROXY_HOPS) has already put the right X-Forwarded-For entry here;
+    the raw header is never read, since a visitor can write anything in it."""
+    return request.remote_addr or "unknown"
+
 def rate_limit(max_requests: int, window_seconds: int = 60, key_func: Optional[Callable] = None):
     """
     Rate limiting decorator applying per-IP and per-User throttling.
@@ -118,9 +125,8 @@ def rate_limit(max_requests: int, window_seconds: int = 60, key_func: Optional[C
         def decorated(*args, **kwargs):
             if current_app.config.get("TESTING"):
                 return f(*args, **kwargs)
-            client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown").split(",")[0].strip()
             user_id = getattr(g, "user_id", None)
-            base_key = f"{f.__name__}:{user_id if user_id else client_ip}"
+            base_key = f"{f.__name__}:{user_id if user_id else client_ip()}"
             if key_func:
                 base_key = f"{base_key}:{key_func()}"
 
