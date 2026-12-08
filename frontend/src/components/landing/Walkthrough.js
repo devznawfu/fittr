@@ -12,7 +12,7 @@ const VIEW = { snap: SnapScene, tag: TagScene, today: TodayScene, wear: WearScen
 
 function StillStrip() {
   return (
-    <figure aria-label="How fittr works, in four steps" className="grid grid-cols-2 gap-3">
+    <figure aria-label="How fittr works, in four steps" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {SCENES.map((s, i) => {
         const View = VIEW[s.id];
         return (

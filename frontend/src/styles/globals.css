@@ -566,7 +566,7 @@ button.zine-row:active { background: rgba(232, 181, 58, 0.4); }
    reduced motion straighten it through --zine-tilt). */
 .wt-phone { border: 2px solid #1C1A17; background: #FFFDF7; }
 .wt-screen { height: 460px; }
-.wt-still { height: 420px; }
+.wt-still { height: 460px; } /* as tall as the phone-size screen: the look clears the Wear this button */
 .wt-outline { transition: stroke-dasharray 300ms ease-out; }
 .wt-fade { transition: opacity 600ms ease-out; }
 .wt-line { opacity: 0; translate: 0 4px; transition: opacity 240ms ease-out, translate 240ms ease-out; }
