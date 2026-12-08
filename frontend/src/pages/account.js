@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import ZineShell, { Dateline } from "../components/zine/ZineShell";
 import WeatherLocationSetting from "../components/WeatherLocationSetting";
 import Notice from "../components/zine/Notice";
+import Icon from "../components/zine/Icon";
 import { useAuth } from "../hooks/useAuth";
 import { userApi } from "../lib/api";
 import { setPref, usePrefs } from "../lib/prefs";
@@ -11,10 +12,10 @@ import { play } from "../lib/sound";
 import { issueDate } from "../lib/zine";
 
 const TOGGLES = [
-  { key: "fahrenheit", label: "Show °F instead of °C" },
-  { key: "calm", label: "Calm mode (less grain, no tilt)" },
-  { key: "buzz", label: "Buzz when the camera snaps" },
-  { key: "sound", label: "Sounds (quiet; calm mode mutes them)" },
+  { key: "fahrenheit", icon: "thermometer", label: "Show °F instead of °C" },
+  { key: "calm", icon: "leaf", label: "Calm mode (less grain, no tilt)" },
+  { key: "buzz", icon: "snap", label: "Buzz when the camera snaps" },
+  { key: "sound", icon: "volume", label: "Sounds (quiet; calm mode mutes them)" },
 ];
 
 function initials(name) {
@@ -26,13 +27,27 @@ function initials(name) {
     .join("");
 }
 
-function Row({ href, onClick, children, danger = false }) {
-  const cls = `zine-row w-full flex justify-between items-center min-h-[44px] text-xs font-bold uppercase text-left ${
+/** A small group heading on YOU (same look as the weather spot's). */
+function GroupTitle({ id, children }) {
+  return (
+    <h2 id={id} className="text-[11px] font-bold uppercase mt-6 mb-1">
+      {children}
+    </h2>
+  );
+}
+
+function Row({ href, onClick, icon, children, danger = false }) {
+  const cls = `zine-row w-full flex justify-between items-center gap-3 min-h-[48px] text-xs font-bold uppercase text-left ${
     danger ? "text-zine-tomato-text" : ""
   }`;
   const inner = (
     <>
-      <span>{children}</span>
+      <span className="flex items-center gap-3">
+        <span className="zine-row-icon">
+          <Icon name={icon} size={20} />
+        </span>
+        {children}
+      </span>
       <span aria-hidden="true">→</span>
     </>
   );
@@ -145,13 +160,30 @@ function MemberPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-end justify-between mt-2">
-          <span className="zine-barcode w-40 h-[18px]" aria-hidden="true" />
-          {!editing && (
-            <button type="button" onClick={() => setEditing(true)} className="min-h-[44px] px-1 text-[11px] underline">
-              edit name
-            </button>
-          )}
+        <dl className="grid grid-cols-3 gap-2 mt-3 pt-2 border-t-[1.5px] border-dashed border-zine-ink">
+          {[
+            ["Style", user?.style_preference],
+            ["Shape", user?.body_type],
+            ["Sizes", [sizes.tops, sizes.bottoms, sizes.shoes].filter(Boolean).join(" / ")],
+          ].map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-[10px] font-bold uppercase">{label}</dt>
+              <dd className="text-xs truncate">{value || "not set"}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex items-end justify-between mt-1">
+          <span className="zine-barcode w-28 h-[18px] mb-3" aria-hidden="true" />
+          <span className="flex gap-3">
+            {!editing && (
+              <button type="button" onClick={() => setEditing(true)} className="min-h-[44px] px-1 text-[11px] underline">
+                edit name
+              </button>
+            )}
+            <Link href="/onboarding" className="zine-link min-h-[44px] px-1 text-[11px] underline inline-flex items-center">
+              retake style quiz
+            </Link>
+          </span>
         </div>
       </section>
 
@@ -159,52 +191,65 @@ function MemberPage() {
 
       <WeatherLocationSetting />
 
-      <section aria-label="Display" className="mt-4 border-t-[1.5px] border-dashed border-zine-ink">
-        {TOGGLES.map((t) => (
-          <div key={t.key} className="zine-row flex items-center justify-between min-h-[48px] text-xs gap-3">
-            <span id={`pref-${t.key}`}>{t.label}</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={Boolean(prefs[t.key])}
-              aria-labelledby={`pref-${t.key}`}
-              data-sound={t.key === "sound" ? "own" : undefined}
-              onClick={() => {
-                setPref(t.key, !prefs[t.key]);
-                if (t.key === "sound" && !prefs.sound) setTimeout(() => play("thud"), 0); // a sample
-              }}
-              className="zine-switch"
-            >
-              <span />
-            </button>
-          </div>
-        ))}
+      <section aria-labelledby="settings-title">
+        <GroupTitle id="settings-title">Settings</GroupTitle>
+        <div className="border-t-[1.5px] border-dashed border-zine-ink">
+          {TOGGLES.map((t) => (
+            <div key={t.key} className="zine-row flex items-center justify-between min-h-[48px] text-xs gap-3">
+              <span className="flex items-center gap-3">
+                <span className="zine-row-icon">
+                  <Icon name={t.icon} size={20} />
+                </span>
+                <span id={`pref-${t.key}`}>{t.label}</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(prefs[t.key])}
+                aria-labelledby={`pref-${t.key}`}
+                data-sound={t.key === "sound" ? "own" : undefined}
+                onClick={() => {
+                  setPref(t.key, !prefs[t.key]);
+                  if (t.key === "sound" && !prefs.sound) setTimeout(() => play("thud"), 0); // a sample
+                }}
+                className="zine-switch"
+              >
+                <span />
+              </button>
+            </div>
+          ))}
+        </div>
       </section>
 
-      <p className="text-[11px] mt-4 leading-relaxed">
-        <b>STYLE:</b> {user?.style_preference || "not set"} · <b>SHAPE:</b> {user?.body_type || "not set"} · <b>SIZES:</b>{" "}
-        {[sizes.tops, sizes.bottoms, sizes.shoes].filter(Boolean).join(" / ") || "not set"}
-      </p>
-      <div className="mt-1 border-t-[1.5px] border-dashed border-zine-ink">
-        <Row href="/onboarding">Retake the style quiz</Row>
-        <Row
-          onClick={() => {
-            // Replays the newcomer tour (and the checklist, if hidden) on Today.
-            setPref("tourDone", false);
-            setPref("startHidden", false);
-            router.push("/dashboard");
-          }}
-        >
-          Show me around again
-        </Row>
-        <Row href="/history">Past outfits</Row>
-        <Row href="/analytics">Closet stats</Row>
-        <Row href="/capsule">Trip packing planner</Row>
-        <Row onClick={signOut}>Sign out</Row>
-        <Row onClick={() => setDeleteStep(1)} danger>
-          Delete account and closet
-        </Row>
-      </div>
+      <section aria-labelledby="more-title">
+        <GroupTitle id="more-title">More</GroupTitle>
+        <div className="border-t-[1.5px] border-dashed border-zine-ink">
+          <Row href="/history" icon="history">Past outfits</Row>
+          <Row href="/analytics" icon="chart">Closet stats</Row>
+          <Row href="/capsule" icon="suitcase">Trip packing planner</Row>
+          <Row
+            icon="compass"
+            onClick={() => {
+              // Replays the newcomer tour (and the checklist, if hidden) on Today.
+              setPref("tourDone", false);
+              setPref("startHidden", false);
+              router.push("/dashboard");
+            }}
+          >
+            Show me around again
+          </Row>
+        </div>
+      </section>
+
+      <section aria-labelledby="account-title">
+        <GroupTitle id="account-title">Account</GroupTitle>
+        <div className="border-t-[1.5px] border-dashed border-zine-ink">
+          <Row onClick={signOut} icon="exit">Sign out</Row>
+          <Row onClick={() => setDeleteStep(1)} icon="trash" danger>
+            Delete account and closet
+          </Row>
+        </div>
+      </section>
 
       {deleteStep === 1 && (
         <div className="mt-3 border-2 border-dashed border-zine-tomato p-3 text-xs space-y-2" role="alertdialog" aria-labelledby="del-title">

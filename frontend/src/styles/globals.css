@@ -325,6 +325,8 @@ html, body {
 
 /* Dashed list rows. */
 .zine-row { border-bottom: 1.5px dashed #1C1A17; }
+/* A row's leading icon (YOU page). */
+.zine-row-icon { display: inline-flex; width: 22px; flex-shrink: 0; }
 
 /* Icon tiles (Today's shortcuts): a square ink-ruled box, the plain label
    underneath, an optional count badge in the corner. No shadow at rest
