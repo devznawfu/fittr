@@ -99,7 +99,7 @@ verified, before it creates or updates the account."
 **Do:**
 1. Point at the cover line (for example "30°C & PARTLY CLOUDY").
 2. Tap **NEW OUTFIT**. The reels spin and stop head to toe on a new look; the score seal stamps down.
-3. Tap the lock beside the shoes, then tap **CHANGE THE UNLOCKED PIECES**: the shoes stay.
+3. Tap the lock beside the shoes, then tap **CHANGE THE REST**: the shoes stay.
 4. ME → **WEATHER SPOT** → search **Seoul** → pick it → back to **TODAY**. The cover
    line is now Seoul's weather (for example "7°C & OVERCAST"), a jacket appears and
    the shorts become jeans. Switch back to **Cebu City** afterwards.

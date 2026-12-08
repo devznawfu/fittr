@@ -173,7 +173,7 @@ function ResultBoard({ id }) {
           aria-pressed={outfit.status === "accepted"}
           className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
         >
-          {busy === "accepted" ? "..." : "Wear this outfit →"}
+          {busy === "accepted" ? "..." : "Wear this →"}
         </button>
       </div>
 

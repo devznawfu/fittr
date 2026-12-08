@@ -204,7 +204,7 @@ function TodayBoard() {
                 disabled={Boolean(busy)}
                 className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
               >
-                {busy === "wear" ? "Logging..." : logged && !custom ? "See this outfit →" : "Wear this outfit →"}
+                {busy === "wear" ? "Logging..." : logged && !custom ? "See it →" : "Wear this →"}
               </button>
               <button
                 type="button"
@@ -212,7 +212,7 @@ function TodayBoard() {
                 disabled={Boolean(busy) || waitingForWeather}
                 className="zine-btn zine-btn-paper zine-btn-lg"
               >
-                {busy === "mix" ? "Changing..." : Object.keys(locks).length ? "Change the unlocked pieces" : "New outfit"}
+                {busy === "mix" ? "Changing..." : Object.keys(locks).length ? "Change the rest" : "New outfit"}
               </button>
             </>
           ) : (
