@@ -3,7 +3,7 @@ import pytest
 
 from app.models.user import User
 from app.services.ai_engine import ai_engine
-from tests.conftest import make_item, make_user, unit
+from tests.conftest import make_item, make_outfit, make_user, unit
 
 
 def weather(t=22.0, raining=False):
@@ -69,6 +69,22 @@ def test_score_line_matches_the_generated_score(app):
     result = ai_engine.generate_outfit(user.id, weather(20))
     pieces = [item for item, _ in result["pieces"]]
     assert ai_engine.score_line(user.id, weather(20), pieces)["score"] == pytest.approx(result["score"], abs=0.002)
+
+
+def test_a_look_you_built_is_not_penalised_as_a_repeat(app):
+    user = make_user()
+    top = make_item(user, "upperwear", color="navy")
+    bottom = make_item(user, "lowerwear", color="tan")
+    first = ai_engine.generate_outfit(user.id, weather(20))
+    make_outfit(user, [item for item, _ in first["pieces"]])  # the cover you're looking at
+    live = ai_engine.score_line(user.id, weather(20), [top, bottom])
+    assert live["recent_penalty"] == 0
+    saved = ai_engine.generate_outfit(user.id, weather(20), locked={
+        "top": top, "bottom": bottom, "footwear": None, "outerwear": None, "accessory": None})
+    assert saved["metrics"]["recent_penalty"] == 0
+    assert saved["score"] == pytest.approx(live["score"], abs=0.002)
+    spun = ai_engine.generate_outfit(user.id, weather(20), locked={"bottom": bottom})
+    assert spun["metrics"]["recent_penalty"] > 0  # Spin still avoids repeats
 
 
 # --- API ---------------------------------------------------------------------

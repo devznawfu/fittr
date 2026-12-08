@@ -386,13 +386,19 @@ class OutfitRecommendationEngine:
         return _best([with_outer] + accessories, ctx)
 
     @staticmethod
-    def _context(user_id: str, items: List[Item], weather: Dict[str, Any], now: datetime
+    def _context(user_id: str, items: List[Item], weather: Dict[str, Any], now: datetime,
+                 chosen_by_user: bool = False
                  ) -> Tuple[ScoringContext, Optional[List[float]], bool, Optional[str]]:
+        """The scoring context. A look the user chose piece by piece skips the
+        recent penalty: that rule only keeps Spin from repeating itself, and
+        a look you built is not a repeat (it would otherwise lose points for
+        sharing pieces with the cover you built it from)."""
         temp_c = float(weather["temperature"])
         is_raining = bool(weather.get("is_raining", False))
         preference, cold_start, space = resolve_preference_vector(user_id, items)
+        recent = [] if chosen_by_user else recent_outfits(user_id, now)
         ctx = ScoringContext(temp_c, is_raining, preference,
-                             rejected_pair_weights(user_id, now), recent_outfits(user_id, now), space=space)
+                             rejected_pair_weights(user_id, now), recent, space=space)
         return ctx, preference, cold_start, space
 
     @staticmethod
@@ -421,7 +427,7 @@ class OutfitRecommendationEngine:
         """The section 8 score of a look the user built themselves (read only)."""
         now = now or datetime.now(timezone.utc)
         items = Item.query.filter_by(user_id=user_id).all()
-        ctx, _, cold_start, _ = cls._context(user_id, items, weather, now)
+        ctx, _, cold_start, _ = cls._context(user_id, items, weather, now, chosen_by_user=True)
         result = score_combination(pieces, ctx)
         metrics = {k: round(v, 3) if isinstance(v, float) else v for k, v in result.items()}
         metrics["cold_start"] = cold_start
@@ -456,7 +462,9 @@ class OutfitRecommendationEngine:
 
         user = db.session.get(User, user_id)
         style = user.style_preference if user else None
-        ctx, preference, cold_start, space = cls._context(user_id, items, weather, now)
+        # Every slot locked = the user's own look, saved as is (no engine choice).
+        exact = {"top", "bottom", "footwear", "outerwear", "accessory"} <= set(locked)
+        ctx, preference, cold_start, space = cls._context(user_id, items, weather, now, chosen_by_user=exact)
         cands = {slot: top_k_for_slot(user_id, passed[slot], preference, style, space=space) for slot in SLOTS}
 
         # Locked slots: exactly the user's piece (or nothing), whatever the filter said.
