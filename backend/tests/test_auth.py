@@ -314,3 +314,19 @@ def test_sign_out_revokes_the_refresh_token(client, google_env):
     res = client.post("/api/auth/refresh", json={"refresh_token": stolen})
     assert res.status_code == 401
     assert client.post("/api/auth/logout").status_code == 200  # repeat is harmless
+
+
+def test_google_signing_keys_unreachable_is_a_502(monkeypatch):
+    """Google's JWKS endpoint is a second upstream call; its outage is a 502
+    (try again), not a 401 that blames the user's token."""
+    import jwt as pyjwt
+    from app.core import google_oidc
+
+    class DownJWKS:
+        def get_signing_key_from_jwt(self, token):
+            raise pyjwt.PyJWKClientConnectionError("timed out")
+
+    monkeypatch.setattr(google_oidc, "_get_jwks_client", lambda: DownJWKS())
+    with pytest.raises(google_oidc.GoogleAuthError) as err:
+        google_oidc.get_signing_key("header.payload.sig")
+    assert err.value.status == 502 and err.value.code == "OAUTH_UPSTREAM_ERROR"
