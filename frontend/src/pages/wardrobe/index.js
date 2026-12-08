@@ -101,7 +101,7 @@ function Rack() {
       ) : items && items.length === 0 ? (
         <div className="zine-panel mt-6 p-6 text-center space-y-3">
           <p className="zine-display text-3xl">Nothing here yet</p>
-          <p className="text-xs">Lay a piece flat on a plain floor and snap it. fittr cuts it out and tags it.</p>
+          <p className="text-xs">Lay a piece flat on a plain floor and take a photo. fittr cuts it out and tags it.</p>
           <Link href="/wardrobe/upload" className="zine-btn zine-btn-primary">
             + Add your first piece
           </Link>
