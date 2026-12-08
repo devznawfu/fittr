@@ -1,3 +1,4 @@
+import pytest
 import io
 from PIL import Image
 
@@ -125,3 +126,21 @@ def test_upload_form_hints_are_trimmed_and_checked(client, auth_headers):
     item = Item.query.filter_by(id=res.get_json()["item_id"]).one()
     assert len(item.name) <= 120 and len(item.color) <= 50
     assert item.category != "spaceship"
+
+
+def _png(w, h):
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), "white").save(buf, "PNG")
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("size,word", [((100, 400), "too small"), ((6400, 200), "too large")])
+def test_upload_dimension_limits(client, auth_headers, size, word):
+    """Section 2.4 upload guard: 150 px minimum, 6000 px maximum, checked from
+    the header before any pixels are decoded."""
+    resp = client.post("/api/items", headers={"Authorization": auth_headers["Authorization"]},
+                       data={"file": (io.BytesIO(_png(*size)), "x.png")}, content_type="multipart/form-data")
+    assert resp.status_code == 400
+    body = resp.get_json()["error"]
+    assert body["code"] == "INVALID_IMAGE" and word in body["message"]

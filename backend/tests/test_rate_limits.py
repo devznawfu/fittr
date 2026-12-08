@@ -65,3 +65,11 @@ def test_limit_strings_parse():
     assert parse_limit("300/minute") == (300, 60)
     assert parse_limit("2/second") == (2, 1)
     assert parse_limit("nonsense") == (300, 60)
+
+
+def test_uploads_have_their_own_limit(client, auth_headers, limits_on):
+    """25 uploads a minute per person; the 26th is refused before any work
+    (an empty request still counts, so no photo is needed)."""
+    headers = {"Authorization": auth_headers["Authorization"]}
+    codes = [client.post("/api/items", headers=headers, data={}).status_code for _ in range(26)]
+    assert codes[:25] == [400] * 25 and codes[25] == 429
