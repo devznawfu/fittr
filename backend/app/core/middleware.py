@@ -4,6 +4,7 @@ import logging
 from functools import wraps
 from typing import Optional, Callable, Type
 from flask import request, jsonify, g, current_app, Response
+from werkzeug.exceptions import HTTPException
 from pydantic import BaseModel, ValidationError
 from PIL import Image
 
@@ -238,6 +239,22 @@ def register_error_handlers(app):
     @app.errorhandler(500)
     def server_error(e):
         logger.error(f"Internal server error: {e}", exc_info=True)
+        return jsonify({
+            "error": {
+                "code": "INTERNAL_SERVER_ERROR",
+                "message": "An unexpected server error occurred."
+            }
+        }), 500
+
+    @app.errorhandler(Exception)
+    def unhandled_error(e):
+        # Any exception no handler caught. Without this, debug mode (or
+        # PROPAGATE_EXCEPTIONS) skips the 500 handler and shows Werkzeug's
+        # debugger page: a stack trace in the response. HTTP errors (404,
+        # 405, ...) keep going to their own handlers above.
+        if isinstance(e, HTTPException):
+            return e
+        logger.error(f"Unhandled error: {type(e).__name__}", exc_info=True)
         return jsonify({
             "error": {
                 "code": "INTERNAL_SERVER_ERROR",

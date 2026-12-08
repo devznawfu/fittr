@@ -47,6 +47,12 @@ class GoogleAuthError(Exception):
         self.reason = reason
 
 
+def crypto_available() -> bool:
+    """RS256 (Google's ID token signature) needs the cryptography package.
+    PyJWT imports without it and only fails when a token is checked."""
+    return bool(getattr(jwt.algorithms, "has_crypto", False))
+
+
 _jwks_client: Optional[PyJWKClient] = None
 
 
