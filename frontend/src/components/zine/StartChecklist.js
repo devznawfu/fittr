@@ -1,6 +1,6 @@
 import React from "react";
-import Link from "next/link";
 import { setPref } from "../../lib/prefs";
+import { piecesHint } from "../../lib/tutorial";
 
 // Getting started (newcomer tutorial, 2026-12-08): three steps on Today that
 // tick themselves off from the closet and past outfits (lib/tutorial.js).
@@ -28,19 +28,13 @@ function Step({ state, title, children }) {
   );
 }
 
-export default function StartChecklist({ list, closetEmpty }) {
+export default function StartChecklist({ list }) {
   if (!list || list.complete) return null;
   const state = (id) => {
     const step = list.steps.find((s) => s.id === id);
     if (step.done) return "done";
     return list.next === id ? "next" : "later";
   };
-  const piece = (label, ok, suggested = false) => (
-    <span className="whitespace-nowrap">
-      {label}
-      {ok ? " ✓" : suggested ? " (suggested)" : ""}
-    </span>
-  );
 
   return (
     <section aria-labelledby="start-title" className="mt-6 border-t-2 border-dashed border-zine-ink pt-3">
@@ -52,15 +46,7 @@ export default function StartChecklist({ list, closetEmpty }) {
       </div>
       <ol className="mt-1">
         <Step state={state("pieces")} title="Add a top and a bottom">
-          You have: {piece("top", list.have.top)} · {piece("bottom", list.have.bottom)} ·{" "}
-          {piece("shoes", list.have.shoes, true)}.{" "}
-          {closetEmpty ? (
-            "Tap + Add a piece above to take the first photo."
-          ) : (
-            <Link href="/wardrobe/upload" className="zine-link font-bold">
-              + Add a piece
-            </Link>
-          )}
+          {piecesHint(list.have)} Tap <b>+ Add a piece</b> above to take a photo.
         </Step>
         <Step state={state("outfit")} title="Get today's outfit">
           Tap <b>Get today&apos;s outfit</b> above. fittr picks one from your clothes for today&apos;s weather.

@@ -24,6 +24,17 @@ export function checklist({ items, history } = {}) {
   return { steps, have, next, doneCount, complete: next === null };
 }
 
+/** Step 1's line: what you have and what you still need (top and bottom; shoes suggested). */
+export function piecesHint(have) {
+  const got = [have.top && "a top", have.bottom && "a bottom", have.shoes && "shoes"].filter(Boolean);
+  const need = [!have.top && "a top", !have.bottom && "a bottom"].filter(Boolean);
+  const parts = [];
+  if (got.length) parts.push(`Got ${got.join(" and ")} ✓.`);
+  if (need.length) parts.push(`Still need: ${need.join(" and ")}.`);
+  if (!have.shoes) parts.push("Shoes help too.");
+  return parts.join(" ");
+}
+
 /** The tour of Today's outfit controls; each target is a data-tour attribute. */
 export const TOUR = [
   { target: "reels", text: "Swipe a piece left or right to swap it for another from your closet." },

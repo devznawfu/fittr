@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { checklist, tourSteps, TOUR } from "../src/lib/tutorial.js";
+import { checklist, piecesHint, tourSteps, TOUR } from "../src/lib/tutorial.js";
 
 const top = { category: "upperwear", status: "ready" };
 const bottom = { category: "lowerwear", status: "ready" };
@@ -54,4 +54,11 @@ test("a step whose target isn't on the page is skipped", () => {
   const steps = tourSteps((target) => target !== "lock");
   assert.deepEqual(steps.map((s) => s.target), ["reels", "new", "wear"]);
   assert.deepEqual(tourSteps(() => false), []);
+});
+
+test("step 1 says what you still need, not what you might have", () => {
+  assert.equal(piecesHint({ top: false, bottom: false, shoes: false }), "Still need: a top and a bottom. Shoes help too.");
+  assert.equal(piecesHint({ top: true, bottom: false, shoes: false }), "Got a top ✓. Still need: a bottom. Shoes help too.");
+  assert.equal(piecesHint({ top: true, bottom: false, shoes: true }), "Got a top and shoes ✓. Still need: a bottom.");
+  assert.equal(piecesHint({ top: false, bottom: true, shoes: false }), "Got a bottom ✓. Still need: a top. Shoes help too.");
 });

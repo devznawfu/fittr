@@ -159,6 +159,7 @@ function TodayBoard() {
   const logged = outfit && outfit.status !== "generated";
   const { startHidden } = usePrefs();
   const start = closet && history ? checklist({ items: closet, history }) : null;
+  const needPieces = Boolean(start && !start.steps[0].done);
   const waitingForWeather = weatherState.loading;
   const now = new Date();
 
@@ -226,6 +227,12 @@ function TodayBoard() {
                 {busy === "mix" ? "Changing..." : Object.keys(locks).length ? "Change the rest" : "New outfit"}
               </button>
             </>
+          ) : needPieces ? (
+            // No top or no bottom yet: an outfit can't be made, so the main
+            // button adds a piece instead of failing (newcomer checklist).
+            <Link href="/wardrobe/upload" className="zine-btn zine-btn-primary flex-1 zine-btn-lg">
+              + Add a piece
+            </Link>
           ) : (
             <button
               type="button"
@@ -239,7 +246,7 @@ function TodayBoard() {
         </div>
       )}
 
-      {!loading && !startHidden && <StartChecklist list={start} closetEmpty={rack?.pieces === 0} />}
+      {!loading && !startHidden && <StartChecklist list={start} />}
       {outfit && closet && <Tour ready={!busy} />}
 
       <div className="mt-6 border-t-2 border-dashed border-zine-ink text-xs font-bold uppercase">
