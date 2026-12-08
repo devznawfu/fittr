@@ -4,14 +4,17 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useAuth } from "../../hooks/useAuth";
 import { usePrefs } from "../../lib/prefs";
+import NavIcon from "./NavIcons";
 
 // Bottom navigation (Thrift Zine canvas): TODAY · CLOSET · + SNAP · MIX · YOU.
+// Each tab is an icon; its label slides out on hover or keyboard focus, and
+// the current tab always shows its label (phones have no hover).
 const TABS = [
-  { href: "/dashboard", label: "Today", match: (p) => p === "/dashboard" || p === "/history" },
-  { href: "/wardrobe", label: "Closet", match: (p) => p.startsWith("/wardrobe") && p !== "/wardrobe/upload" },
-  { href: "/wardrobe/upload", label: "+ Snap", snap: true, match: (p) => p === "/wardrobe/upload" },
-  { href: "/roulette", label: "Mix", match: (p) => p.startsWith("/roulette") || p.startsWith("/capsule") },
-  { href: "/account", label: "You", match: (p) => p === "/account" || p === "/analytics" },
+  { href: "/dashboard", label: "Today", icon: "today", match: (p) => p === "/dashboard" || p === "/history" },
+  { href: "/wardrobe", label: "Closet", icon: "closet", match: (p) => p.startsWith("/wardrobe") && p !== "/wardrobe/upload" },
+  { href: "/wardrobe/upload", label: "Snap", icon: "snap", snap: true, match: (p) => p === "/wardrobe/upload" },
+  { href: "/roulette", label: "Mix", icon: "mix", match: (p) => p.startsWith("/roulette") || p.startsWith("/capsule") },
+  { href: "/account", label: "You", icon: "you", match: (p) => p === "/account" || p === "/analytics" },
 ];
 
 function BottomNav() {
@@ -21,30 +24,18 @@ function BottomNav() {
       aria-label="Main"
       className="zine-nav fixed bottom-0 inset-x-0 z-40 bg-zine-ink pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="max-w-md mx-auto h-16 flex items-center justify-around text-[11px] font-bold tracking-[0.06em] uppercase">
+      <ul className="max-w-md mx-auto h-16 px-2 flex items-center justify-around text-[11px] font-bold tracking-[0.06em] uppercase">
         {TABS.map((tab) => {
           const active = tab.match(pathname);
-          if (tab.snap) {
-            return (
-              <li key={tab.href}>
-                <Link
-                  href={tab.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`px-3 ${active ? "bg-zine-mustard text-zine-ink" : "bg-zine-paper text-zine-ink"}`}
-                >
-                  {tab.label}
-                </Link>
-              </li>
-            );
-          }
           return (
             <li key={tab.href}>
               <Link
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
-                className={`px-1.5 ${active ? "text-zine-mustard" : "text-zine-paper"}`}
+                className={`zine-nav-tab ${tab.snap ? "is-snap" : ""} ${active ? "is-active" : ""}`}
               >
-                {active ? `[${tab.label}]` : tab.label}
+                <NavIcon name={tab.icon} />
+                <span className="zine-nav-label">{tab.label}</span>
               </Link>
             </li>
           );

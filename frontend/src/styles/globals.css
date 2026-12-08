@@ -330,6 +330,40 @@ html, body {
 /* Bottom navigation bar. */
 .zine-nav a { min-height: 44px; display: inline-flex; align-items: center; }
 .zine-nav a:focus-visible { outline: 3px solid #E8B53A; outline-offset: 2px; }
+/* Icon tabs: the label slides out on hover / keyboard focus; the current tab
+   always shows it, so on a phone (no hover) you still read where you are.
+   The label stays in the DOM, so screen readers always hear it. */
+.zine-nav-tab {
+  min-width: 44px;
+  justify-content: center;
+  padding: 0 10px;
+  color: #EEE6D3;
+  transition: color 120ms ease-out, background-color 120ms ease-out;
+}
+.zine-nav-label {
+  display: inline-block;
+  max-width: 0;
+  margin-left: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: max-width 180ms ease-out, margin-left 180ms ease-out, opacity 140ms ease-out;
+}
+.zine-nav-tab.is-active,
+.zine-nav-tab:focus-visible { color: #E8B53A; }
+.zine-nav-tab.is-active .zine-nav-label,
+.zine-nav-tab:focus-visible .zine-nav-label { max-width: 8ch; margin-left: 6px; opacity: 1; }
+@media (hover: hover) {
+  .zine-nav-tab:hover { color: #E8B53A; }
+  .zine-nav-tab:hover .zine-nav-label { max-width: 8ch; margin-left: 6px; opacity: 1; }
+}
+.zine-nav-tab:active svg { translate: 0 1px; }
+/* SNAP: the one paper block in the bar (it starts a capture). */
+.zine-nav-tab.is-snap { background: #EEE6D3; color: #1C1A17; }
+.zine-nav-tab.is-snap.is-active { background: #E8B53A; color: #1C1A17; }
+@media (hover: hover) {
+  .zine-nav-tab.is-snap:hover { background: #E8B53A; color: #1C1A17; }
+}
 
 /* ---- Phase 6: the daily issue, flat-lay, motion -------------------------
    Motion rules (CLAUDE.md section 3, item 5): calm mode gets short fades and
