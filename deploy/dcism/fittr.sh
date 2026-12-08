@@ -188,7 +188,7 @@ start_api() {
   # inherit this script's lock, or every later fittr.sh would wait on it.
   rm -f "$RUN_DIR/api.pid"
   (cd "$BACKEND" && "$VENV/bin/gunicorn" --bind "127.0.0.1:$API_PORT" --workers 1 --threads 8 \
-      --timeout 120 --daemon --pid "$RUN_DIR/api.pid" \
+      --timeout 120 --graceful-timeout 10 --daemon --pid "$RUN_DIR/api.pid" \
       --error-logfile "$LOG_DIR/api.log" --capture-output run:app 9>&-) || return 2
 }
 
@@ -233,21 +233,38 @@ pids_on_port() {
   ss -tlnpH "sport = :$1" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u || true
 }
 
-# Stop the pid file's process first (gunicorn's master: stopping only its
-# worker makes it start a new one), then anything of ours still on the port.
+# Everything that belongs to a service: the pid file's process, our processes
+# on the port, their parent (gunicorn's master, if the pid file is gone) and
+# children (its worker). Stopping only a worker makes the master start a new one.
+service_pids() {  # $1 port, $2 pid file
+  local p pp
+  {
+    p="$(cat "$2" 2>/dev/null || true)"
+    [ -n "$p" ] && kill -0 "$p" 2>/dev/null && echo "$p"
+    for p in $(pids_on_port "$1"); do
+      echo "$p"
+      pp="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
+      [ -n "$pp" ] && [ "$pp" != 1 ] && ps -o args= -p "$pp" 2>/dev/null | grep -q gunicorn && echo "$pp"
+    done
+  } | sort -u | while read -r p; do echo "$p"; pgrep -P "$p" 2>/dev/null || true; done | sort -u
+}
+
+alive() { local p; for p in "$@"; do kill -0 "$p" 2>/dev/null && return 0; done; return 1; }
+
+# Wait until the processes are really gone (not just the port free), so a
+# restart never holds two copies of the models in memory.
 stop_port() {  # $1 name, $2 port, $3 pid file
-  local pid i pids
-  pid="$(cat "$3" 2>/dev/null || true)"
-  pids="$( { [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && echo "$pid"; pids_on_port "$2"; } | sort -u )"
+  local i pids
+  pids="$(service_pids "$2" "$3")"
   if [ -z "$pids" ]; then rm -f "$3"; return 0; fi
-  [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
-  for i in $(seq 1 20); do
-    [ -z "$(pids_on_port "$2")" ] && break
-    [ "$i" = 6 ] && kill $(pids_on_port "$2") 2>/dev/null
+  # shellcheck disable=SC2086
+  kill $pids 2>/dev/null || true
+  for i in $(seq 1 30); do
+    alive $pids || break
     sleep 0.5
   done
-  pids="$(pids_on_port "$2")"
-  [ -n "$pids" ] && kill -9 $pids 2>/dev/null || true
+  # shellcheck disable=SC2086
+  alive $pids && kill -9 $pids 2>/dev/null || true
   rm -f "$3"
   say "  $1: stopped"
 }
