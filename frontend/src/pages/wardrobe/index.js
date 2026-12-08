@@ -107,32 +107,36 @@ function Rack() {
             + Add your first piece
           </Link>
         </div>
-      ) : shown.length === 0 && items ? (
-        <p className="zine-note text-lg mt-8">
-          nothing in your closet matches that.{" "}
-          <button
-            type="button"
-            className="underline min-h-[44px]"
-            onClick={() => {
-              setCategory("");
-              setColor("");
-              setToCheck(false);
-            }}
-          >
-            show everything
-          </button>
-        </p>
       ) : (
-        <ul className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-6 pt-6 px-1">
-          <li>
-            <AddPieceTile href={addPieceHref(category)} />
-          </li>
-          {shown.map((item, i) => (
-            <li key={item.id}>
-              <GarmentPolaroid item={item} index={i} />
+        <>
+          {shown.length === 0 && (
+            <p className="zine-note text-lg mt-8">
+              nothing in your closet matches that.{" "}
+              <button
+                type="button"
+                className="underline min-h-[44px]"
+                onClick={() => {
+                  setCategory("");
+                  setColor("");
+                  setToCheck(false);
+                }}
+              >
+                show everything
+              </button>
+            </p>
+          )}
+          {/* The add card stays first even on an empty tab, so you can fill it. */}
+          <ul className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-6 pt-6 px-1">
+            <li>
+              <AddPieceTile href={addPieceHref(category)} />
             </li>
-          ))}
-        </ul>
+            {shown.map((item, i) => (
+              <li key={item.id}>
+                <GarmentPolaroid item={item} index={i} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </>
   );
