@@ -9,6 +9,7 @@ import { useWeather } from "../../hooks/useWeather";
 import { outfitsApi } from "../../lib/api";
 import { describeMixError } from "../../lib/outfitErrors";
 import { issueDate } from "../../lib/zine";
+import Icon from "../../components/zine/Icon";
 
 // The occasion is stored with the outfit and shown on it; the engine scores
 // on weather, color and taste (CLAUDE.md section 8).
@@ -110,12 +111,17 @@ function MixDesk() {
           : "Scored on today's weather, color harmony and what you kept or skipped."}
       </p>
 
-      <Link
-        href="/capsule"
-        className="mt-6 flex justify-between items-center min-h-[44px] border-t-2 border-b-2 border-dashed border-zine-ink text-xs font-bold uppercase"
-      >
-        Packing for a trip? Plan what to pack <span aria-hidden="true">→</span>
-      </Link>
+      {/* The second thing Plan does: an ink button, so it's easy to find
+          without competing with the tomato main button above. */}
+      <div className="mt-8 pt-5 border-t-2 border-dashed border-zine-ink">
+        <Link href="/capsule" className="zine-btn zine-btn-ink zine-btn-lg w-full">
+          <Icon name="suitcase" size={24} />
+          Trip packing planner →
+        </Link>
+        <p className="text-[11px] text-zine-ink-muted mt-2">
+          Going away for a few days? fittr picks a small set of your clothes that mix and match for each day's weather.
+        </p>
+      </div>
     </>
   );
 }
