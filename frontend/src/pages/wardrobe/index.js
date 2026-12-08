@@ -7,7 +7,7 @@ import AddPieceTile from "../../components/zine/AddPieceTile";
 import Notice from "../../components/zine/Notice";
 import { useAuth } from "../../hooks/useAuth";
 import { itemsApi } from "../../lib/api";
-import { CATEGORY_TABS, COLOR_HEX, addPieceHref } from "../../lib/zine";
+import { CATEGORY_TABS, COLOR_HEX, addPieceHref, matchesTab } from "../../lib/zine";
 
 /**
  * CLOSET ("The Rack"): every garment as a polaroid, with category tabs, a
@@ -22,7 +22,7 @@ function Rack() {
   const [color, setColor] = useState("");
   const [toCheck, setToCheck] = useState(false);
 
-  // Deep links: /wardrobe?category=footwear, ?needs_review=true, ?color=navy
+  // Deep links: /wardrobe?category=footwear (or headwear), ?needs_review=true, ?color=navy
   useEffect(() => {
     if (!router.isReady) return;
     setCategory(String(router.query.category || ""));
@@ -40,7 +40,7 @@ function Rack() {
   const colors = useMemo(() => [...new Set((items || []).map((i) => i.color).filter(Boolean))].sort(), [items]);
   const reviewCount = (items || []).filter((i) => i.needs_review).length;
   const shown = (items || []).filter(
-    (i) => (!category || i.category === category) && (!color || i.color === color) && (!toCheck || i.needs_review)
+    (i) => matchesTab(i, category) && (!color || i.color === color) && (!toCheck || i.needs_review)
   );
 
   return (
