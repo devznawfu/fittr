@@ -69,6 +69,11 @@ class Config:
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB maximum upload
     ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
     ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
+    # Most garments one account may hold (keeps one user from filling the disk).
+    MAX_ITEMS_PER_USER = int(os.getenv("MAX_ITEMS_PER_USER") or 300)
+    # A CV job nobody has touched for this long is failed when polled (worker
+    # down, or the API restarted mid-job); the raw photo is kept.
+    JOB_STALE_MINUTES = int(os.getenv("JOB_STALE_MINUTES") or 15)
     MIN_IMAGE_DIMENSION = 150
     MAX_IMAGE_DIMENSION = 6000
 
@@ -84,7 +89,7 @@ class Config:
     WEATHER_API_KEY = os.getenv("WEATHER_API_KEY", "")
     WEATHER_API_PROVIDER = os.getenv("WEATHER_API_PROVIDER", "open-meteo")  # default open-meteo requires no key
 
-    # Computer vision (CLAUDE.md section 3.4, openspec/changes/real-cv-models).
+    # Computer vision (CLAUDE.md section 3.4, openspec/changes/archive/2026-12-06-real-cv-models).
     # auto: SAM2 + OpenFashionCLIP when they load, else the labelled stand-in.
     CV_BACKEND = os.getenv("CV_BACKEND", "auto").strip().lower()
     CV_MODEL_DIR = Path(os.getenv("CV_MODEL_DIR", BASE_DIR / "cv_weights"))
@@ -92,8 +97,17 @@ class Config:
     # Load the models at start (worker or local pool) instead of on the first upload.
     CV_WARM_UP = os.getenv("CV_WARM_UP", "true").strip().lower() in ("1", "true", "yes")
 
+    # How many proxies in front of the API we run and trust to append the
+    # visitor's address to X-Forwarded-For. 0 (default): ignore the header and
+    # use the connecting address. 1 on the DCISM server, where Apache appends
+    # it (Next.js passes the header through unchanged). Never more than the
+    # proxies really there: a higher number lets visitors pick their address.
+    TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS") or 0)
+
     # Rate Limiting
     RATELIMIT_AUTH = os.getenv("RATELIMIT_AUTH", "15/minute")
     RATELIMIT_UPLOADS = os.getenv("RATELIMIT_UPLOADS", "20/minute")
-    RATELIMIT_DEFAULT = os.getenv("RATELIMIT_DEFAULT", "120/minute")
+    # Per signed-in user, on every JWT route (the upload screen polls each job
+    # every 1.5 s, so leave room for a few uploads at once).
+    RATELIMIT_DEFAULT = os.getenv("RATELIMIT_DEFAULT", "300/minute")
 

@@ -6,7 +6,7 @@ import GarmentPolaroid from "../../components/zine/GarmentPolaroid";
 import Notice from "../../components/zine/Notice";
 import { useAuth } from "../../hooks/useAuth";
 import { itemsApi } from "../../lib/api";
-import { CATEGORY_TABS } from "../../lib/zine";
+import { CATEGORY_TABS, COLOR_HEX } from "../../lib/zine";
 
 /**
  * CLOSET ("The Rack"): every garment as a polaroid, with category tabs, a
@@ -62,36 +62,37 @@ function Rack() {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 mt-3">
-        <label htmlFor="color-filter" className="text-[11px] font-bold uppercase">
-          Color
-        </label>
-        <select
-          id="color-filter"
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-          className="zine-input w-auto text-xs pr-6"
-        >
-          <option value="">any</option>
+      {/* Color filter: swatches with the name under each, so color is never
+          the only signal. Tap again to clear. */}
+      {colors.length > 1 && (
+        <div className="flex gap-1 mt-3 overflow-x-auto -mx-1 px-1" role="group" aria-label="Color">
           {colors.map((c) => (
-            <option key={c} value={c}>
+            <button
+              key={c}
+              type="button"
+              className="zine-swatch shrink-0"
+              aria-pressed={color === c}
+              onClick={() => setColor(color === c ? "" : c)}
+            >
+              <span className="zine-swatch-dot" style={{ background: COLOR_HEX[c] || "#FFFDF7" }} aria-hidden="true" />
               {c}
-            </option>
+            </button>
           ))}
-        </select>
-        {reviewCount > 0 && (
-          <button
-            type="button"
-            aria-pressed={toCheck}
-            onClick={() => setToCheck(!toCheck)}
-            className={`min-h-[44px] px-3 border-2 text-[11px] font-bold uppercase ${
-              toCheck ? "bg-zine-tomato-button text-white border-zine-ink" : "border-dashed border-zine-ink"
-            }`}
-          >
-            {toCheck ? "✓ " : "● "}To check ({reviewCount})
-          </button>
-        )}
-      </div>
+        </div>
+      )}
+
+      {reviewCount > 0 && (
+        <button
+          type="button"
+          aria-pressed={toCheck}
+          onClick={() => setToCheck(!toCheck)}
+          className={`mt-2 min-h-[44px] px-3 border-2 text-[11px] font-bold uppercase ${
+            toCheck ? "bg-zine-tomato-button text-white border-zine-ink" : "border-dashed border-zine-ink"
+          }`}
+        >
+          {toCheck ? "✓ " : "● "}Only the {reviewCount} to check
+        </button>
+      )}
 
       {error && <Notice title="Closet didn't load">{error}</Notice>}
 
@@ -106,7 +107,20 @@ function Rack() {
           </Link>
         </div>
       ) : shown.length === 0 && items ? (
-        <p className="zine-note text-lg mt-8">nothing matches that filter.</p>
+        <p className="zine-note text-lg mt-8">
+          nothing on the rack matches that.{" "}
+          <button
+            type="button"
+            className="underline min-h-[44px]"
+            onClick={() => {
+              setCategory("");
+              setColor("");
+              setToCheck(false);
+            }}
+          >
+            show everything
+          </button>
+        </p>
       ) : (
         <ul className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-6 pt-6 px-1">
           {shown.map((item, i) => (

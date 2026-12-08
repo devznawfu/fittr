@@ -330,3 +330,217 @@ html, body {
 /* Bottom navigation bar. */
 .zine-nav a { min-height: 44px; display: inline-flex; align-items: center; }
 .zine-nav a:focus-visible { outline: 3px solid #E8B53A; outline-offset: 2px; }
+/* Icon tabs: the label slides out on hover / keyboard focus; the current tab
+   always shows it, so on a phone (no hover) you still read where you are.
+   The label stays in the DOM, so screen readers always hear it. */
+.zine-nav-tab {
+  min-width: 44px;
+  justify-content: center;
+  padding: 0 10px;
+  color: #EEE6D3;
+  transition: color 120ms ease-out, background-color 120ms ease-out;
+}
+.zine-nav-label {
+  display: inline-block;
+  max-width: 0;
+  margin-left: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: max-width 180ms ease-out, margin-left 180ms ease-out, opacity 140ms ease-out;
+}
+.zine-nav-tab.is-active,
+.zine-nav-tab:focus-visible { color: #E8B53A; }
+.zine-nav-tab.is-active .zine-nav-label,
+.zine-nav-tab:focus-visible .zine-nav-label { max-width: 8ch; margin-left: 6px; opacity: 1; }
+@media (hover: hover) {
+  .zine-nav-tab:hover { color: #E8B53A; }
+  .zine-nav-tab:hover .zine-nav-label { max-width: 8ch; margin-left: 6px; opacity: 1; }
+}
+.zine-nav-tab:active svg { translate: 0 1px; }
+/* SNAP: the one paper block in the bar (it starts a capture). */
+.zine-nav-tab.is-snap { background: #EEE6D3; color: #1C1A17; }
+.zine-nav-tab.is-snap.is-active { background: #E8B53A; color: #1C1A17; }
+@media (hover: hover) {
+  .zine-nav-tab.is-snap:hover { background: #E8B53A; color: #1C1A17; }
+}
+
+/* ---- Phase 6: the daily issue, flat-lay, motion -------------------------
+   Motion rules (CLAUDE.md section 3, item 5): calm mode gets short fades and
+   no rotation or flips; prefers-reduced-motion switches every animation off
+   (rule near the top of this file). Animations use the individual translate /
+   scale properties so they never clobber an element's own transform (tilt). */
+
+/* The cover: the one hero on Today. */
+.zine-cover {
+  position: relative;
+  background: #FFFDF7;
+  border: 2px solid #1C1A17;
+  padding: 10px 14px 12px;
+  overflow: hidden;
+}
+.zine .zine-cover { box-shadow: 4px 4px 0 0 #1C1A17 !important; }
+.zine-cover-mast {
+  font-family: var(--font-anton), Impact, sans-serif;
+  text-transform: uppercase;
+  font-size: 92px;
+  line-height: 0.82;
+  letter-spacing: -0.01em;
+  color: #D9432B;
+  margin: 0;
+}
+.zine-cover-stage { perspective: 1400px; }
+
+/* Page enter (every route change). */
+@keyframes zine-enter { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+.zine-enter { animation: zine-enter 200ms ease-out both; }
+.zine-calm .zine-enter { animation-duration: 120ms; }
+
+@keyframes fx-fade { from { opacity: 0; } to { opacity: 1; } }
+.fx-calm-in { animation: fx-fade 220ms ease-out both; }
+
+/* Page turn (Next issue on Today). The old cover turns away on its left edge
+   and darkens as it goes, the new one lies underneath. */
+@keyframes fx-turn-out {
+  0% { transform: rotateY(0deg); filter: brightness(1); }
+  100% { transform: rotateY(-100deg); filter: brightness(0.55); }
+}
+.fx-turn-out {
+  transform-origin: 0 50%;
+  backface-visibility: hidden;
+  animation: fx-turn-out 680ms cubic-bezier(0.5, 0.05, 0.6, 0.95) both;
+}
+
+/* The score seal lands like a rubber stamp. */
+@keyframes fx-stamp { 0% { opacity: 0; scale: 1.8; } 70% { opacity: 1; scale: 0.94; } 100% { opacity: 1; scale: 1; } }
+.fx-stamp > .zine-seal { animation: fx-stamp 260ms cubic-bezier(0.3, 1.4, 0.5, 1) both; animation-delay: var(--stamp-delay, 0ms); }
+
+/* The score receipt prints out, line by line. */
+@keyframes fx-receipt { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -16px 0); } }
+.fx-receipt { animation: fx-receipt 720ms steps(9, end) both; }
+
+/* Color swatch filter chips (closet). */
+.zine-swatch {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  color: #1C1A17;
+}
+.zine-swatch-dot { width: 22px; height: 22px; border: 1.5px solid #1C1A17; display: block; }
+.zine-swatch[aria-pressed="true"] .zine-swatch-dot { outline: 2px solid #1C1A17; outline-offset: 2px; }
+.zine-swatch[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Flat-lay captions: a strip of pasted paper behind the words, so a caption
+   that runs over a sleeve stays readable. */
+.zine-label {
+  background: rgba(255, 253, 247, 0.88);
+  padding: 0 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* ---- Issue reels (prototype) --------------------------------------------
+   The outfit as slot-machine reels, one per body part. Small tomato markers
+   above and below point at the pay line (the centre column); faded
+   neighbours peek in at the sides. */
+.zine-reels { padding: 10px 0; }
+.zine-payline::before,
+.zine-payline::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 0;
+  height: 0;
+  margin-left: -7px;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  z-index: 30;
+}
+.zine-payline::before { top: 0; border-top: 9px solid #D9432B; }
+.zine-payline::after { bottom: 0; border-bottom: 9px solid #D9432B; }
+.zine-reel { cursor: grab; outline: none; }
+.zine-reel:active { cursor: grabbing; }
+.zine-reel.is-locked { cursor: default; }
+.zine-reel:focus-visible { box-shadow: inset 0 0 0 2px #2747C9; }
+.zine-reel-lock {
+  position: absolute;
+  top: 50%;
+  margin-top: -22px; /* centred: the strip where rows tuck under each other stays clear */
+  right: 0;
+  z-index: 25;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(28, 26, 23, 0.45);
+  background: transparent;
+  transition: color 120ms ease, transform 120ms ease;
+}
+.zine-reel-lock:hover { color: #1C1A17; }
+.zine-reel-lock.is-on { color: #A8321E; }
+.zine-reel-lock:active { transform: scale(0.9); }
+.zine-reel-lock:focus-visible { outline: 2px solid #2747C9; outline-offset: -4px; }
+.zine-reel.is-locked .zine-reel-piece { filter: none !important; }
+
+/* ---- Hover and press states ----------------------------------------------
+   One language for everything you can tap: it lifts toward you on hover (the
+   hard ink shadow grows, never a blur) and presses flat when tapped. Text
+   links and list rows get a mustard highlighter stroke instead of a lift.
+   Hover styles only apply on devices that can hover, so a tap on a phone
+   never leaves something stuck "lifted". Reduced motion turns the movement
+   off (transitions are off; the colour change still shows). */
+.zine-tab,
+.zine-polaroid,
+.zine-swatch-dot,
+a.zine-row,
+button.zine-row,
+.zine-switch {
+  transition: transform 120ms ease-out, background-color 120ms ease-out, box-shadow 120ms ease-out, translate 120ms ease-out, scale 120ms ease-out;
+}
+a.zine-row > span[aria-hidden="true"]:last-child { display: inline-block; transition: translate 120ms ease-out; }
+
+@media (hover: hover) {
+  /* Buttons: lift up-left, shadow grows from 4px to 6px. */
+  .zine .zine-btn:not(:disabled):hover { transform: translate(-1px, -1px); box-shadow: 6px 6px 0 0 #1C1A17 !important; }
+  .zine .zine-btn-paper:not(:disabled):hover { background: #F7F2E6; }
+  .zine .zine-btn-primary:not(:disabled):hover { background: #B03420; }
+
+  /* Folder tabs: the unselected ones pull up a little. */
+  .zine-tab:not([aria-pressed="true"]):not([aria-current="page"]):hover { background: #FFFDF7; translate: 0 -2px; }
+
+  /* Rack polaroids: picked up off the pile, straightened, with a hard shadow. */
+  .zine .zine-polaroid:hover { transform: translate(0, -3px); box-shadow: 3px 3px 0 0 #1C1A17 !important; }
+
+  /* List rows that go somewhere: highlighter wash, the arrow nudges on. */
+  a.zine-row:hover,
+  button.zine-row:hover { background: rgba(232, 181, 58, 0.22); }
+  a.zine-row:hover > span[aria-hidden="true"]:last-child { translate: 4px 0; }
+
+  /* Plain text links inside a page: a highlighter stroke under the words. */
+  .zine main a:not([class]):hover,
+  .zine main a.zine-link:hover {
+    background-image: linear-gradient(transparent 60%, rgba(232, 181, 58, 0.6) 60%);
+  }
+
+  .zine-swatch:hover .zine-swatch-dot { scale: 1.12; }
+  .zine-switch:hover { box-shadow: 2px 2px 0 0 #1C1A17 !important; }
+}
+
+/* Press: everything settles flat under the finger. */
+.zine .zine-polaroid:active { transform: translate(1px, 1px); box-shadow: none !important; }
+.zine-tab:active { translate: 0 1px; }
+a.zine-row:active,
+button.zine-row:active { background: rgba(232, 181, 58, 0.4); }
+.zine-swatch:active .zine-swatch-dot { scale: 0.92; }
+.zine-switch:active { translate: 1px 1px; }

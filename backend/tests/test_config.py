@@ -12,7 +12,11 @@ class MissingJwtSecretConfig(TestConfig):
     JWT_SECRET_KEY = ""
 
 
-@pytest.mark.parametrize("config_cls", [DevSecretConfig, MissingJwtSecretConfig])
+class ShortSecretConfig(TestConfig):
+    JWT_SECRET_KEY = "too-short-to-be-safe"
+
+
+@pytest.mark.parametrize("config_cls", [DevSecretConfig, MissingJwtSecretConfig, ShortSecretConfig])
 def test_production_refuses_dev_or_missing_secrets(monkeypatch, config_cls):
     monkeypatch.setenv("FLASK_ENV", "production")
     with pytest.raises(RuntimeError, match="Refusing to start in production"):

@@ -12,6 +12,10 @@ from app.core.security import (
     clear_refresh_cookie,
     generate_oauth_state,
     verify_oauth_state,
+    OAUTH_NONCE_COOKIE,
+    set_oauth_nonce_cookie,
+    clear_oauth_nonce_cookie,
+    state_belongs_to_browser,
 )
 from app.core.middleware import rate_limit, audit_log
 from app.core import google_oidc
@@ -92,9 +96,12 @@ def refresh_token():
                 "message": "User no longer exists."
             }
         }), 401
+    if payload.get("ver", 0) != (user.token_version or 0):
+        # Issued before a sign-out: revoked.
+        return _error(401, "INVALID_REFRESH_TOKEN", "You signed out; please sign in again.")
 
     new_access_token = create_access_token(user.id, user.email)
-    new_refresh_token = create_refresh_token(user.id)
+    new_refresh_token = create_refresh_token(user.id, version=user.token_version)
 
     response = make_response(jsonify({
         "access_token": new_access_token,
@@ -105,9 +112,14 @@ def refresh_token():
 
 @auth_bp.route("/logout", methods=["POST"])
 def logout():
-    """Signs out: clears the refresh cookie."""
+    """Signs out: revokes this user's refresh tokens (all devices) and clears
+    the cookie. Safe to repeat."""
     token = request.cookies.get("refresh_token")
     payload = decode_token(token, expected_type="refresh") if token else None
+    user = db.session.get(User, payload.get("sub")) if payload else None
+    if user is not None and payload.get("ver", 0) == (user.token_version or 0):
+        user.token_version = (user.token_version or 0) + 1
+        db.session.commit()
     audit_log("sign_out", payload.get("sub") if payload else None)
 
     response = make_response(jsonify({"message": "Logged out successfully."}), 200)
@@ -135,10 +147,12 @@ def google_auth_redirect():
         "state": state,
         "prompt": "select_account",
     }
-    return jsonify({
+    response = make_response(jsonify({
         "authorization_url": f"{GOOGLE_AUTH_URL}?{urllib.parse.urlencode(params)}",
         "state": state,
-    }), 200
+    }), 200)
+    set_oauth_nonce_cookie(response, state)
+    return response
 
 
 @auth_bp.route("/google/callback", methods=["GET", "POST"])
@@ -162,6 +176,10 @@ def google_callback():
     if not state or not verify_oauth_state(state):
         audit_log("sign_in_failed", None, {"code": "CSRF_DETECTED"})
         return _error(403, "CSRF_DETECTED", "Invalid or expired OAuth state parameter.")
+    if not state_belongs_to_browser(state, request.cookies.get(OAUTH_NONCE_COOKIE)):
+        audit_log("sign_in_failed", None, {"code": "CSRF_DETECTED", "reason": "state not started in this browser"})
+        return _error(403, "CSRF_DETECTED",
+                      "This sign-in wasn't started in this browser. Please sign in again.")
 
     if not code:
         return _error(400, "MISSING_OAUTH_CODE", "Authorization code is missing from Google callback.")
@@ -184,7 +202,8 @@ def google_callback():
         "access_token": create_access_token(user.id, user.email),
         "user": user.to_dict(),
     }), 200)
-    set_refresh_cookie(response, create_refresh_token(user.id))
+    set_refresh_cookie(response, create_refresh_token(user.id, version=user.token_version))
+    clear_oauth_nonce_cookie(response)  # one sign-in per state
     return response
 
 

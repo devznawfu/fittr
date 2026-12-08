@@ -60,20 +60,28 @@ function MixDesk() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => setScene(s.id)}
-                  className={`w-full min-h-[64px] flex items-stretch border-2 border-zine-ink text-left zine-rot ${
-                    on ? "bg-zine-mustard zine-shadow" : "bg-zine-card"
+                  className={`w-full min-h-[64px] flex items-stretch text-left zine-rot ${
+                    on ? "bg-zine-mustard border-2 border-zine-ink zine-shadow" : "border-b-[1.5px] border-dashed border-zine-ink"
                   }`}
                   style={{ "--r": on ? "-1.5deg" : "0deg" }}
                 >
-                  <span className="w-14 shrink-0 border-r-2 border-dashed border-zine-ink flex flex-col items-center justify-center text-[9px] font-bold leading-tight">
-                    ADMIT
-                    <br />
-                    ONE
-                    <br />
+                  <span
+                    className={`w-14 shrink-0 flex flex-col items-center justify-center text-[9px] font-bold leading-tight ${
+                      on ? "border-r-2 border-dashed border-zine-ink" : "text-zine-ink-muted"
+                    }`}
+                  >
+                    {on ? (
+                      <>
+                        ADMIT
+                        <br />
+                        ONE
+                        <br />
+                      </>
+                    ) : null}
                     NO.0{i + 1}
                   </span>
                   <span className="px-3.5 flex flex-col justify-center">
-                    <span className="zine-display text-[25px]">
+                    <span className={`zine-display ${on ? "text-[28px]" : "text-[22px]"}`}>
                       {on && <span aria-hidden="true">✓ </span>}
                       {s.label}
                     </span>
@@ -94,7 +102,7 @@ function MixDesk() {
         disabled={mixing || weatherState.loading}
         className="zine-btn zine-btn-primary w-full  mt-5 zine-btn-lg"
       >
-        {mixing ? "Shuffling..." : "Shuffle the rack →"}
+        {mixing ? "Printing..." : "Print this fit →"}
       </button>
       <p className="text-[11px] text-zine-ink-muted mt-2">
         {weatherState.loading

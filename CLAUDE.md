@@ -81,7 +81,7 @@ If the frontend called Google, Open-Meteo, the database and the worker directly,
 | # | Layer | Job | Where |
 |---|---|---|---|
 | 1 | CORS | Only the frontend origin may call the API | `__init__.py` (`flask_cors`) |
-| 2 | Rate limiter | Per-user/IP limits; tighter on auth and uploads | `@rate_limit` |
+| 2 | Rate limiter | Per-user/IP limits: a per-user default on every signed-in route (`RATELIMIT_DEFAULT`, 300/minute), tighter on auth, uploads, `/generate`, `/score` and feedback. The IP is the connecting address, or behind proxies we run the entry the nearest one appended (`TRUSTED_PROXY_HOPS`, werkzeug `ProxyFix`); a visitor's own `X-Forwarded-For` is never trusted | `@rate_limit` |
 | 3 | JWT auth | Validate the bearer token and attach `g.user_id`. Applies to all `/api/*` except `/api/auth/*` and `/api/health` | `@jwt_required` |
 | 4 | Request validation | Pydantic schema check before the handler runs | `@validate_request(Schema)` |
 | 5 | File upload guard | Sniff the real image type (not the extension), cap the size, check dimensions | `validate_image_upload()`; the capture frame guard in `api/capture.py::_read_frame()` |
@@ -98,13 +98,18 @@ These were decided by the team. Treat them as fixed unless the team agrees to ch
 1. **Auth is Google-only.** No register, login, forgot-password or reset-password endpoints or screens, and no password column in use. `/account` lets the user revoke the Google connection, which deletes the account or forces re-auth. It must never leave a silently broken session.
 2. **CV auto-tagging is fully automatic.** Tags are committed with no review gate. Low-confidence results get `needs_review = true`, shown as a small dot on the wardrobe card. The user can correct tags any time with `PATCH /api/items/<id>`.
 3. **The recommendation engine must be real, not mocked.** It is a **rule-based re-ranker on top of pgvector similarity**: weather filter → pgvector candidate search → color-theory scoring → preference-vector re-rank (Section 8). A trained ML ranking model is **out of scope**. To "improve" the engine, add more detailed color-theory and weighting rules, not a training pipeline.
-4. **CV models:** SAM2 (segmentation; `facebook/sam2.1-hiera-tiny` via Hugging Face `transformers`, box-prompted) and OpenFashionCLIP (512-dimension embedding + zero-shot classification; open_clip ViT-B-32 with the aimagelab weights, CC BY-NC 4.0) run in the Celery worker, on CUDA if available, else CPU (Phase 4). `CV_BACKEND=auto` (default) falls back to a **labelled heuristic stand-in** when the models can't run: such items get `cv_backend = "heuristic"` and `needs_review = true`, and the job says "heuristic stand-in". Never claim the models ran on an item they didn't tag: `GET /api/health` → `cv` says which backend is active and why. Design: `openspec/changes/real-cv-models/`.
+4. **CV models:** SAM2 (segmentation; `facebook/sam2.1-hiera-tiny` via Hugging Face `transformers`, box-prompted) and OpenFashionCLIP (512-dimension embedding + zero-shot classification; open_clip ViT-B-32 with the aimagelab weights, CC BY-NC 4.0) run in the Celery worker, on CUDA if available, else CPU (Phase 4). `CV_BACKEND=auto` (default) falls back to a **labelled heuristic stand-in** when the models can't run: such items get `cv_backend = "heuristic"` and `needs_review = true`, and the job says "heuristic stand-in". Never claim the models ran on an item they didn't tag: `GET /api/health` → `cv` says which backend is active and why. Design: `openspec/changes/archive/2026-12-06-real-cv-models/`.
 5. **Design direction: "Thrift Zine"** (chosen 2026-12-06; replaces the earlier earthy minimalist direction). A 90s photocopied-zine look with lots of texture, plus a **head-to-toe outfit visualizer**.
    - **Colors:** paper `#EEE6D3` base, light paper `#F7F2E6`, card `#FFFDF7`, ink `#1C1A17` text, muted ink `#5E574D`. Tomato `#D9432B` for fills, large type and stamps only. Buttons with white text use `#C23A24` (5.3:1). Small tomato text uses `#A8321E`. Accents: mustard `#E8B53A`, cobalt `#2747C9`. Guide-pass green `#8FE3A1` is for the capture camera only.
    - **Type:** Anton (display, all caps), Space Mono (UI and body), Instrument Serif italic (captions and notes).
    - **Shape:** square corners, 2px ink borders, dashed dividers. Main buttons get a hard `4px 4px 0` ink offset shadow. **No blurred drop shadows.** Stickers and stamps tilt 3° at most.
    - **Textures (CSS or inline SVG only, no image files):** paper grain (SVG `feTurbulence` overlay with `pointer-events: none`), halftone dots, checkerboard strip, masking tape, film sprockets (camera), receipts (processing, score breakdown) and rubber stamps. Settings has a "calm mode" toggle that turns grain and tilt down.
-   - **Outfit display:** always a vertical head-to-toe stack (accessory/cap → top → bottom → shoes, plus outerwear when present). It follows `outfit_items.slot`, and each piece is the item's real `processed_image_key` cut-out.
+   - **Outfit display:** always a vertical head-to-toe stack (accessory/cap → top → bottom → shoes, plus outerwear when present). It follows `outfit_items.slot`, and each piece is the item's real `processed_image_key` cut-out. Since Phase 6 it is a **flat-lay**: one scale for the whole look, each piece tucked under the one above (top hem over the waistband, trouser hem over the shoes), a jacket behind the top, and captions beside the pieces that link to them. Shorts (known from the tag or capture type, not guessed from the photo) are drawn at half the bottom row's height, hanging from the waistband; the row keeps its height, so the gap below reads as legs and every other piece stays put (team decision 2026-12-07).
+   - **One hero per screen (Phase 6):** Today = the cover, Closet = the rack, Mix = the chosen scene, YOU = the library card. Everything else stays plain type and dashed rules: no extra boxes, tape or offset shadows.
+   - **The daily issue (Phase 6):** Today is a zine cover (masthead, issue number, the weather as a cover line, the outfit as the cover look, the score as a stamp). Next issue asks the engine again, the old cover turns away like a page (the team's pick on 2026-12-07, over a print run and a paste-up), and the score seal stamps down.
+   - **Issue reels (2026-12-08):** on Today the cover look is slot-machine reels of the user's own clothes, one per body part (`components/zine/IssueReels.js`, `lib/reels.js`). Spin turns the unlocked reels and stops them head to toe on the engine's picks within 900 ms; swipe, tap a neighbour or use ←/→ to change a piece; the lock keeps it through the next spin. A look you built gets its live score on the seal ("your mix") and Wear saves exactly that look. The page turn stays for covers without reels.
+   - **Motion and sound (Phase 6):** motion is short (≤ 900 ms) and always explains something (a page arriving, a receipt printing, a stamp landing). `prefers-reduced-motion` turns every animation off; calm mode turns motion down to short fades and mutes sound. Sounds are synthesized with Web Audio in `lib/sound.js` (no audio files), quiet (gain ≤ 0.12), never play before the user's first tap, and have an on/off switch on YOU (on by default). Rules live in `lib/motion.js` (`npm test`).
+   - **Nav and hover (2026-12-08):** the bottom nav is icon tabs (Streamline Atlas Line, inlined in `components/zine/NavIcons.js`); a label slides out on hover or focus, and the current tab always shows its label. Anything tappable lifts on hover (the hard shadow grows, never a blur) and presses flat; rows and text links get a mustard highlighter. Hover styles only apply on devices that can hover.
    - **Rules kept from before:** 4.5:1 text contrast, touch targets at least 44px, and color is never the only signal.
    - **Built in Phase 4c.** Every page sits in `components/zine/ZineShell.js` (paper, grain, checker strip, bottom nav TODAY · CLOSET · + SNAP · MIX · YOU). The outfit board is `components/zine/OutfitStack.js`; the score receipt and stamps are `components/zine/Stamps.js`; pure display helpers are `lib/zine.js` (`npm test`). °F, calm mode and capture buzz are browser display preferences (`lib/prefs.js`, localStorage); the API and the engine always work in °C. Where the canvas tilts a stamp more than 3°, the 3° rule wins.
    - Tokens live in `frontend/tailwind.config.js` (the earthy tokens are gone). Screen designs: the "fittr: 3 design directions" canvas, page "Thrift Zine · full suite" (12 mobile screens; ask Johnfranz for access).
@@ -136,6 +141,8 @@ Each box runs as its own container (`docker-compose.yml`): `db`, `redis`, `minio
 
 **Dev fallback (no Docker):** SQLite instead of Postgres, a local thread pool instead of Celery, and local disk with HMAC-signed URLs instead of S3. The fallback must behave the same as the real stack from the API consumer's point of view (the same **contract**).
 
+**Live deployment (team decision 2026-12-08):** https://fittr.dcism.org runs this fallback mode on the DCISM web server (Custom app hosting, no Docker, no Redis; its Postgres has no pgvector yet). Next.js listens on the subdomain's port and proxies `/api` to gunicorn on a private port; `deploy/dcism/fittr.sh` installs, runs and keeps it alive, and `docs/DEPLOY.md` is the step-by-step guide. The Docker stack stays the full version (Postgres + pgvector, Redis + Celery, MinIO).
+
 ### Source of truth (one system owns each fact)
 
 | Fact | Owner (system of record) | Others get it how |
@@ -156,7 +163,7 @@ Current tables are marked ✅. Tables still to build are marked 🔲.
 | Table | Key columns | Status |
 |---|---|---|
 | `users` | `id`, `google_id` (unique), `email` (unique), `name`, `avatar_url`, `body_type`, `style_preference`, `sizes` (JSON), `onboarding_completed`, `home_location` (JSON: saved weather city `{name, country, admin1, latitude, longitude}`) | ✅ (`password_hash` removed, Phase 1; `home_location` added, Phase 2) |
-| `items` | `id`, `user_id`, `name`, `category` ∈ {upperwear, lowerwear, footwear, outerwear, accessories}, `subcategory`, `color`, `secondary_color`, `style_tags`, `season`, `weather_suitability` {min_temp, max_temp, rain_safe}, `raw_image_key`, `processed_image_key`, `embedding` vector(512), `needs_review`, `cv_backend` ∈ {sam2+openfashionclip, heuristic} (NULL = heuristic), `capture_type` (guided capture type, NULL = plain upload), `status` ∈ {processing, ready, failed}, `wear_count`, `last_worn_at` | ✅ (add `status`; `cv_backend` added, Phase 4; `capture_type` added, Phase 4b) |
+| `items` | `id`, `user_id`, `name`, `category` ∈ {upperwear, lowerwear, footwear, outerwear, accessories}, `subcategory`, `color`, `secondary_color`, `style_tags`, `season`, `weather_suitability` {min_temp, max_temp, rain_safe}, `raw_image_key`, `processed_image_key`, `embedding` vector(512), `needs_review`, `cv_backend` ∈ {sam2+openfashionclip, heuristic} (NULL = heuristic), `capture_type` (guided capture type, NULL = plain upload), `status` ∈ {processing, ready, failed}, `wear_count`, `last_worn_at` | ✅ (`cv_backend` added, Phase 4; `capture_type` added, Phase 4b; `status` real since Phase 7: only `ready` pieces are dressed, and old rows get one on startup) |
 | `async_jobs` | `id`, `user_id`, `item_id`, `status` ∈ {queued, processing, completed, failed}, `progress`, `current_step`, `error_message` | ✅ |
 | `outfits` | `id`, `user_id`, `score`, `metrics` (JSON: the score breakdown, for the score receipt), `weather_context` (JSON), `occasion`, `status`, `is_favorite`, `created_at` | ✅ (`score` added, Phase 3; `metrics` added, Phase 4c) |
 | `outfit_items` | `outfit_id`, `item_id`, `slot` ∈ {top, bottom, footwear, outerwear, accessory} | ✅ replaced the `outfits.item_ids` JSON list (Phase 3; old rows copied on startup) |
@@ -175,10 +182,10 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 ### Auth (`/api/auth`) — public
 | Method | Path | Contract |
 |---|---|---|
-| GET | `/google` | → `{authorization_url, state}`. `state` is an HMAC-signed anti-CSRF token valid for 10 minutes |
+| GET | `/google` | → `{authorization_url, state}`. `state` is an HMAC-signed anti-CSRF token valid for 10 minutes, tied to the browser that asked for it by an httpOnly `oauth_nonce` cookie (login CSRF) |
 | GET/POST | `/google/callback` | `code`, `state` → verify state, exchange code, **verify the ID token signature + `aud` + `iss` + `exp` + `email_verified`**, upsert the user → `{access_token, user}` + refresh cookie |
 | POST | `/refresh` | refresh cookie → new access token (rotate the refresh token) |
-| POST | `/logout` | revoke refresh, clear cookie |
+| POST | `/logout` | revoke refresh (bumps `users.token_version`, so every refresh token issued before it stops working), clear cookie |
 
 ### Users (`/api/users`) — JWT
 | Method | Path | Contract |
@@ -190,8 +197,8 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 ### Wardrobe (`/api/items`) — JWT
 | Method | Path | Contract |
 |---|---|---|
-| POST | `` | multipart `file` (+ optional `capture_type`, `capture_checks`) → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing`. `capture_type` (one of the 10.1 keys: top, jacket, pants, shorts, skirt, shoes, socks, cap) fixes the category, names the item if no `name` is sent, and limits the subcategory to that type's family (10.1). `capture_checks` is a JSON object `{light, steady, background, in_frame, fills, type}` of true / false / null (null = not checked). Any `false`, or a guided upload with no checks (gallery fallback), sets `needs_review`. Bad type or checks → `400 VALIDATION_ERROR`. Without `capture_type` the upload is unchanged |
-| GET | `/jobs/<job_id>` | → `{status, progress, current_step, item?}` (poll every ~1.5s until `completed`/`failed`) |
+| POST | `` | multipart `file` (+ optional `capture_type`, `capture_checks`) → **`202`** `{job_id, item_id, status: "queued"}`. The item row exists immediately with `status = processing`. `capture_type` (one of the 10.1 keys: top, jacket, pants, shorts, skirt, shoes, socks, cap) fixes the category and limits the subcategory to that type's family (10.1). `capture_checks` is a JSON object `{light, steady, background, in_frame, fills, type}` of true / false / null (null = not checked). Any `false`, or a guided upload with no checks (gallery fallback), sets `needs_review`. Bad type or checks → `400 VALIDATION_ERROR`. Without `capture_type` the upload is unchanged. Without a `name`, the item is named from its tags once tagged (7.3). A closet already at `MAX_ITEMS_PER_USER` (default 300) → `409 CLOSET_FULL`. Storage down → `503 STORAGE_UNAVAILABLE`, and nothing is saved |
+| GET | `/jobs/<job_id>` | → `{status, progress, current_step, item?}` (poll every ~1.5s until `completed`/`failed`). A job nobody has touched for `JOB_STALE_MINUTES` (15; worker down, or the API restarted mid-job) is failed with a reason when polled, and its item too; a late finish still completes it |
 | GET | `` | `?category=&color=&needs_review=` → `{items, count}` |
 | GET / PATCH / DELETE | `/<id>` | detail / correct tags / delete (also purges the embedding and the storage objects) |
 | GET | `/media/<key>?expires=&sig=` | serves an image only with a valid, unexpired HMAC signature, in every storage mode (the API reads the bytes from MinIO/S3 or local disk; the browser never gets a direct storage link) |
@@ -204,7 +211,8 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 ### Outfits (`/api/outfits`) — JWT
 | Method | Path | Contract |
 |---|---|---|
-| POST | `/generate` | `{occasion?, lat?, lon?}` → `201` `{outfit: {id, items[], score, metrics, weather_context}}`. The server fetches the weather itself through the weather service, so the client cannot send fake weather (a `weather` field in the body is ignored). Location: `lat`/`lon` if given, else the saved city, else `400 LOCATION_REQUIRED`; weather down with nothing cached → `502` |
+| POST | `/generate` | `{occasion?, lat?, lon?, locked?}` → `201` `{outfit: {id, items[], score, metrics, weather_context}, reels}`. `locked` (issue reels) is `{slot: item_id \| null}`: a locked piece is kept, `null` keeps an optional slot empty (locking every slot saves exactly that look); an id that isn't yours → `404`, a piece in the wrong slot → `400`. `reels` is `{slot: [item_id, ...]}`, every piece you own for that slot, best swap first (section 8). The server fetches the weather itself through the weather service, so the client cannot send fake weather (a `weather` field in the body is ignored). Location: `lat`/`lon` if given, else the saved city, else `400 LOCATION_REQUIRED`; weather down with nothing cached → `502` |
+| POST | `/score` | `{items: {slot: item_id}, lat?, lon?}` → `{score, metrics}` for a look built on the reels. Read only (nothing is written), same formula and breakdown as `/generate`; same ownership and slot checks, and a piece that isn't `ready` yet → `400` |
 | GET | `/<id>` | outfit with resolved item cards and its score breakdown `metrics` (also in `/history` and `/favorites`; `null` on outfits from before Phase 4c) |
 | POST | `/<id>/feedback` | `{action: "accept" \| "reject" \| "worn"}` → append to `outfit_feedback` and enqueue the async preference-vector update. **Idempotent per (outfit, action)**: a retried request must not double-count `wear_count` (a repeat returns `200` with `duplicate: true` and changes nothing) |
 | GET / POST | `/favorites` | list / toggle |
@@ -217,7 +225,7 @@ Base URL: `/api`. Content type `application/json` unless stated. A published con
 | GET | `/geocode?q=` | → `[{name, country, admin1, latitude, longitude}]` for the manual-city fallback in `/settings` |
 
 ### Status codes we use
-`200` OK · `201` created · `202` accepted (async) · `400` validation · `401` no/expired token · `403` CSRF/forbidden · `404` not found or not yours · `413` too large · `415` wrong media type · `429` rate limited · `502` upstream (Google/Open-Meteo) failed · `500` unhandled.
+`200` OK · `201` created · `202` accepted (async) · `400` validation · `401` no/expired token · `403` CSRF/forbidden · `404` not found or not yours · `409` conflict (closet full) · `413` too large · `415` wrong media type · `429` rate limited · `502` upstream (Google/Open-Meteo) failed · `503` a dependency of ours is down (storage, the capture check's models) · `500` unhandled.
 
 ---
 
@@ -264,6 +272,7 @@ Data mapping is **a specification linking source fields to target fields, writte
 | OpenFashionCLIP zero-shot vs the onboarding styles | `style_tags` | Top 2 of minimalist, casual, smart-casual, streetwear, classic, vintage | value |
 | OpenFashionCLIP image embedding | `embedding` | L2-normalize, store as vector(512) | value |
 | Category + subcategory | `weather_suitability` | Lookup table `app/cv/weather_lookup.py` (e.g. outerwear/jacket: min 0 / max 18 °C). Re-derived when a user corrects the category or subcategory | value |
+| Color + subcategory (else the category's plain word) | `name` | Only when the name is still a placeholder ("New Garment" or a bare capture label): "Navy jeans". `PATCH` re-derives it when the tags change and the name is still automatic; a typed name is never replaced. A startup backfill renames old placeholders once (`app/cv/naming.py`) | value |
 | Which backend ran | `cv_backend` | `sam2+openfashionclip` or `heuristic` | value |
 | Pipeline finished | `status` | `ready`, or `failed` + `async_jobs.error_message` | value |
 
@@ -273,7 +282,7 @@ Data mapping is **a specification linking source fields to target fields, writte
 
 `POST /api/outfits/generate`:
 
-1. **Weather filter.** Get the `WeatherContext`. Keep the items whose `weather_suitability` contains the temperature, and drop items with `rain_safe = false` when `is_raining`. Require an outerwear slot below 14 °C if the user owns any; leave outerwear out above 26 °C. If the filter empties a required slot, use everything the user owns for it and list it in `relaxed_slots` (never silently).
+1. **Weather filter.** Get the `WeatherContext`. Only `ready` items take part (a piece still processing, or one that failed, has no cut-out or embedding). Keep the items whose `weather_suitability` contains the temperature, and drop items with `rain_safe = false` when `is_raining`. Require an outerwear slot below 14 °C if the user owns any; leave outerwear out above 26 °C. If the filter empties a required slot, use everything the user owns for it and list it in `relaxed_slots` (never silently). **Socks never replace shoes** (team decision 2026-12-07): socks are filed under footwear (10.1), but if the user owns any shoes, only shoes are footwear candidates, before this filter, so a relaxed footwear slot also falls back to shoes. Socks are picked only when the user owns no shoes. The capsule planner follows the same rule.
 2. **Candidate search (pgvector).** For each slot (top, bottom, footwear, optional outerwear/accessory), run an ANN query with cosine distance (`<=>`) against the user's `preference_vector`, filtered by `user_id`, slot and step 1. Take the top K = 8 per slot. Cold start (no preference vector yet): use the mean embedding of the user's items, with the onboarding style as a tiebreak.
 3. **Score combinations.** For each combination (capped at 8×8×8):
    `score = 0.40·color_harmony + 0.30·weather_fit + 0.30·preference_similarity − rejected_pair_penalty − recent_penalty`
@@ -281,8 +290,9 @@ Data mapping is **a specification linking source fields to target fields, writte
    - `preference_similarity`: mean cosine similarity of the items to `preference_vector`.
    - `rejected_pair_penalty`: from `outfit_feedback` rejects. It decays with a 30-day half-life.
    - `recent_penalty` (team decision 2026-12-06): 0.30 × the overlap (Jaccard) with each outfit generated in the last 24 h, halving every 6 h; the largest one counts. Pressing Mix again gives the next-best outfit, with no randomness.
-   - Basis and limits of these rules, with references: `openspec/changes/recommender-to-spec/design.md`.
+   - Basis and limits of these rules, with references: `openspec/changes/archive/2026-12-06-recommender-to-spec/design.md`.
 4. **Return** the best combination with its `score` and score breakdown. Write `outfits` + `outfit_items`.
+5. **Issue reels (2026-12-08).** `locked` pieces skip steps 1-2: each is the only candidate for its slot (the user's choice wins over the weather filter, and it still scores its weather fit); a locked outerwear or accessory is always worn, a `null` lock keeps that slot empty. The response's `reels` rank, for each slot in the look, every piece the user owns by the score the look gets with that piece swapped in (shoes over socks as in step 1), so the next piece on a reel is the next-best swap. A look the user built (`/score`, or a save with every slot locked) skips `recent_penalty`: that rule only stops Mix repeating itself.
 
 `POST /api/outfits/<id>/feedback`:
 
@@ -311,7 +321,7 @@ Failure rule: any unhandled worker error sets the job to `failed` with a readabl
 
 **Flow:** `/wardrobe/upload` → pick a type → live camera with an outline for that type → each check that passes turns one part of the outline green → all green for 0.8 s → auto-capture → the normal upload (`POST /api/items`). The design reference is the Thrift Zine suite, screens 06–08 (pick type, live guide, processing receipt). The older "fittr UI Suite" spec board still documents the check thresholds.
 
-**Built in Phase 4b.** Checks 1–5: `frontend/src/lib/capture/checks.js` (all thresholds in one `THRESHOLDS` object), outlines: `lib/capture/outlines.js`, camera loop: `hooks/useGuidedCamera.js`, screens: `components/capture/`. Check 6: `backend/app/api/capture.py` + `app/cv/capture.py`. Design: `openspec/changes/guided-capture/`.
+**Built in Phase 4b.** Checks 1–5: `frontend/src/lib/capture/checks.js` (all thresholds in one `THRESHOLDS` object), outlines: `lib/capture/outlines.js`, camera loop: `hooks/useGuidedCamera.js`, screens: `components/capture/`. Check 6: `backend/app/api/capture.py` + `app/cv/capture.py`. Design: `openspec/changes/archive/2026-12-07-guided-capture/`.
 
 ### 10.1 Capture types → categories
 
@@ -353,7 +363,7 @@ The model is **not trained by us**. Check 6 uses pretrained OpenFashionCLIP **ze
 ## 11. Non-functional rules
 
 - **Never block a request thread on CV or ML work.** Upload returns `202`; the preference update is async. **One deliberate exception:** `POST /api/capture/check` runs one bounded CLIP forward pass on the request thread, because section 6 requires a synchronous answer in < 500 ms (measured: GPU 20–80 ms, Docker CPU ~55 ms median). It never waits for a model load (`503` instead). The API process therefore keeps the models loaded too; gunicorn runs 1 process × 8 threads so there is one copy (~1.6 GB RAM in the `backend` container).
-- **Timeouts:** Google token exchange 10s; Open-Meteo 5s. On timeout, return `502` with a readable message (or the cached weather). Never hang.
+- **Timeouts:** Google token exchange 10s; Open-Meteo 5s. On timeout, return `502` with a readable message (or the cached weather). Never hang. Our own dependencies too (Phase 7): object storage 3 s connect / 10 s read, at most 2 attempts (`503` on upload); publishing to Redis fails in about 1 s, then uploads and feedback run in the API's thread pool and the queue is skipped for 30 s.
 - **Caching:** cache weather per (lat, lon rounded to 2 decimals) for 10 minutes in Redis (in-memory in dev). This lowers latency and avoids hammering the provider.
 - **Idempotency:** feedback, favorite toggle with an explicit `is_favorite`, and the delete endpoints must be safe to retry.
 - **Secrets:** only from environment variables. No hard-coded fallback secrets outside local dev. `.env` is never committed.
@@ -368,6 +378,8 @@ The model is **not trained by us**. Check 6 uses pretrained OpenFashionCLIP **ze
 - **Backend:** `cd backend && python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt && python run.py` → http://localhost:5000
 - **Frontend:** `cd frontend && npm install && npm run dev` → http://localhost:3000
 - **Full stack:** `docker compose up --build`
-- **Tests:** `cd backend && pytest -v`. Every new endpoint gets a test, including an IDOR test (user B gets `404` on user A's resource).
+- **Live site:** `docs/DEPLOY.md` (`deploy/dcism/fittr.sh update` on the server after a merge to `main`). Before a demo: `fittr.sh preflight --email ...` (or `flask --app run preflight` locally); `docs/DEMO.md` is the script
+- **Load test:** `backend/scripts/loadtest.py` against a throwaway copy, never the live site
+- **Tests:** `cd backend && pip install -r requirements-dev.txt && pytest -v`. Every new endpoint gets a test, including an IDOR test (user B gets `404` on user A's resource).
 - **Spec workflow:** larger changes go through OpenSpec (`openspec/changes/<name>/` with `proposal.md`, `design.md`, `tasks.md`).
 - **Don't trust the current README's claims about SAM2/OpenFashionCLIP.** The README will be rewritten once the models are real. For actual progress, see COLLABORATORS.md.

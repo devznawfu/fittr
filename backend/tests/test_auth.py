@@ -283,3 +283,50 @@ def test_missing_cryptography_is_a_clear_503(client, google_env, monkeypatch):
     assert cb.status_code == 503
     assert google_env["calls"] == []
     assert User.query.count() == 0
+
+
+def test_a_state_from_another_browser_is_refused(client, app, google_env):
+    """Login CSRF: an attacker's own valid state + code, replayed in a victim's
+    browser (which never started a sign-in), must not sign the victim in."""
+    attacker = app.test_client()
+    state = attacker.get("/api/auth/google").get_json()["state"]
+    res = client.get(f"/api/auth/google/callback?code=attacker-code&state={state}")
+    assert res.status_code == 403
+    assert res.get_json()["error"]["code"] == "CSRF_DETECTED"
+
+
+def test_the_nonce_cookie_is_httponly_and_cleared_after_sign_in(client, google_env):
+    res = client.get("/api/auth/google")
+    cookie = res.headers.get("Set-Cookie", "")
+    assert "oauth_nonce=" in cookie and "HttpOnly" in cookie and "Path=/api/auth" in cookie
+    state = res.get_json()["state"]
+    done = client.get(f"/api/auth/google/callback?code=abc&state={state}")
+    assert done.status_code == 200
+    assert any(c.startswith("oauth_nonce=;") for c in done.headers.getlist("Set-Cookie"))
+
+
+def test_sign_out_revokes_the_refresh_token(client, google_env):
+    state = client.get("/api/auth/google").get_json()["state"]
+    assert client.get(f"/api/auth/google/callback?code=abc&state={state}").status_code == 200
+    stolen = client.get_cookie("refresh_token", path="/api/auth").value
+    assert client.post("/api/auth/refresh").status_code == 200  # rotates, still valid
+    assert client.post("/api/auth/logout").status_code == 200
+    res = client.post("/api/auth/refresh", json={"refresh_token": stolen})
+    assert res.status_code == 401
+    assert client.post("/api/auth/logout").status_code == 200  # repeat is harmless
+
+
+def test_google_signing_keys_unreachable_is_a_502(monkeypatch):
+    """Google's JWKS endpoint is a second upstream call; its outage is a 502
+    (try again), not a 401 that blames the user's token."""
+    import jwt as pyjwt
+    from app.core import google_oidc
+
+    class DownJWKS:
+        def get_signing_key_from_jwt(self, token):
+            raise pyjwt.PyJWKClientConnectionError("timed out")
+
+    monkeypatch.setattr(google_oidc, "_get_jwks_client", lambda: DownJWKS())
+    with pytest.raises(google_oidc.GoogleAuthError) as err:
+        google_oidc.get_signing_key("header.payload.sig")
+    assert err.value.status == 502 and err.value.code == "OAUTH_UPSTREAM_ERROR"

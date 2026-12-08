@@ -4,7 +4,7 @@ Runs in the Celery worker (or the local pool). Real models: SAM2 cut-out,
 k-means colors, OpenFashionCLIP zero-shot tags + embedding, weather lookup.
 When CV_BACKEND=auto and the models can't run, the labelled heuristic stand-in
 does the job instead, and the item says so (cv_backend, needs_review, the job's
-step text). See openspec/changes/real-cv-models/design.md."""
+step text). See openspec/changes/archive/2026-12-06-real-cv-models/design.md."""
 import io
 import logging
 from dataclasses import dataclass, field
@@ -17,6 +17,7 @@ from app.cv import heuristic
 from app.cv.capture import CAPTURE_TYPES
 from app.cv.classify import Classification
 from app.cv.color import dominant_colors, nearest_palette_name
+from app.cv.naming import auto_name, is_placeholder_name
 from app.cv.segment import (clean_mask, coarse_foreground, cutout_png, load_rgb, mask_is_reliable, masked_pixels,
                             on_white, prompt_box)
 from app.cv.weather_lookup import weather_suitability_for
@@ -127,7 +128,7 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
     from flask import current_app
 
     from app.models.base import db
-    from app.models.item import VALID_CATEGORIES, Item
+    from app.models.item import FAILED, READY, VALID_CATEGORIES, Item
     from app.models.job import AsyncJob
 
     def run_with_db():
@@ -167,9 +168,12 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
             if not item.style_tags:
                 item.style_tags = tags.style_tags
             item.weather_suitability = weather_suitability_for(item.category, item.subcategory)
+            if is_placeholder_name(item.name):
+                item.name = auto_name(item.color, item.subcategory, item.category)
             item.embedding = result.embedding
             item.cv_backend = result.backend
             item.needs_review = bool(result.needs_review or item.needs_review)
+            item.status = READY
 
             job.progress = 100
             job.current_step = ("Garment analysis completed" if result.backend == cv_backend.MODELS
@@ -200,8 +204,11 @@ def execute_cv_pipeline(job_id: str, item_id: str, app=None):
                 if failed_job:
                     failed_job.status = "failed"
                     failed_job.error_message = str(e)
-                    failed_job.current_step = f"Failed during analysis: {str(e)[:100]}"
-                    db.session.commit()
+                    failed_job.current_step = f"Failed during analysis: {str(e)[:70]}"
+                failed_item = db.session.get(Item, item_id)
+                if failed_item and failed_item.status != READY:
+                    failed_item.status = FAILED
+                db.session.commit()
             except Exception as persist_err:
                 logger.error(f"Could not persist failure state for job {job_id}: {persist_err}")
 

@@ -24,8 +24,8 @@ class TestConfig(Config):
     TESTING = True
     DATABASE_URL = "sqlite:///:memory:"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
-    SECRET_KEY = "test-secret-key"
-    JWT_SECRET_KEY = "test-jwt-secret-key"
+    SECRET_KEY = "test-secret-key-0123456789abcdef-0123"
+    JWT_SECRET_KEY = "test-jwt-secret-key-0123456789abcdef"
     S3_STORAGE_MODE = "local"
     LOCAL_UPLOAD_DIR = test_upload_dir
     RATELIMIT_AUTH = "1000/minute"

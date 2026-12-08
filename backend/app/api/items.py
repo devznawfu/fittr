@@ -1,14 +1,16 @@
 import io
 import uuid
+from datetime import datetime, timedelta, timezone
 from flask import Blueprint, request, jsonify, g, send_file, current_app
 from app.models.base import db
-from app.models.item import Item, VALID_CATEGORIES
+from app.models.item import FAILED, PROCESSING, Item, VALID_CATEGORIES
 from app.models.job import AsyncJob
 from app.models.outfit import OutfitItem
 from app.core.middleware import jwt_required, validate_request, rate_limit, validate_image_upload, audit_log
 from app.schemas.item import ItemUpdateSchema
 from app.schemas.capture import parse_capture_upload
 from app.cv.capture import CAPTURE_TYPES
+from app.cv.naming import auto_name, is_automatic_name
 from app.services.s3_service import storage_service
 from app.cv.weather_lookup import weather_suitability_for
 from app.tasks.cv_pipeline import dispatch_cv_pipeline
@@ -24,6 +26,14 @@ def upload_item():
     Multipart upload of garment photo.
     Validates MIME type & dimensions, stores raw photo, enqueues CV task, and returns job_id.
     """
+    # One account can't fill the (shared) server's disk: cap the closet.
+    limit = int(current_app.config.get("MAX_ITEMS_PER_USER") or 300)
+    if Item.query.filter_by(user_id=g.user_id).count() >= limit:
+        return jsonify({"error": {
+            "code": "CLOSET_FULL",
+            "message": f"Your closet holds up to {limit} pieces. Delete a few to add more.",
+        }}), 409
+
     if "file" not in request.files:
         return jsonify({
             "error": {
@@ -60,16 +70,27 @@ def upload_item():
     capture_type = CAPTURE_TYPES[capture.capture_type] if capture else None
 
     # User provided optional hints (or default to auto-detected)
-    name = request.form.get("name") or (capture_type.label if capture_type else "New Garment")
-    category = capture_type.category if capture_type else request.form.get("category", "auto")
-    color = request.form.get("color", "auto")
+    # Form hints are trimmed to the column sizes; an unknown category is no hint.
+    name = (request.form.get("name") or "").strip()[:120] or (capture_type.label if capture_type else "New Garment")
+    category = capture_type.category if capture_type else (request.form.get("category") or "auto").strip().lower()
+    if category not in VALID_CATEGORIES:
+        category = "auto"
+    color = (request.form.get("color") or "auto").strip().lower()[:50] or "auto"
 
     # Generate persistent IDs
     item_id = str(uuid.uuid4())
     raw_key = f"raw/{g.user_id}/{item_id}.{img_fmt}"
 
-    # Store raw image safely
-    storage_service.upload_file(file_bytes, raw_key, content_type=f"image/{img_fmt}")
+    # Extract: keep the raw photo unchanged. If the store is down, say so and
+    # save nothing (no item or job row without its photo).
+    try:
+        storage_service.upload_file(file_bytes, raw_key, content_type=f"image/{img_fmt}")
+    except Exception:
+        current_app.logger.error(f"Storage unavailable for upload {raw_key}", exc_info=True)
+        return jsonify({"error": {
+            "code": "STORAGE_UNAVAILABLE",
+            "message": "Couldn't save the photo right now. Nothing was added; try again in a minute.",
+        }}), 503
 
     # Create Item record in DB
     item = Item(
@@ -80,7 +101,8 @@ def upload_item():
         color=color,
         raw_image_key=raw_key,
         capture_type=capture.capture_type if capture else None,
-        needs_review=bool(capture and capture.needs_review)
+        needs_review=bool(capture and capture.needs_review),
+        status=PROCESSING,
     )
     db.session.add(item)
 
@@ -107,6 +129,32 @@ def upload_item():
         "status": "queued"
     }), 202
 
+def expire_if_stale(job: AsyncJob) -> None:
+    """A job nobody has touched for JOB_STALE_MINUTES (worker down, or the API
+    restarted mid-job in thread-pool mode) is failed, so the client stops
+    polling with a reason instead of spinning forever. If the worker finishes
+    it after all, the pipeline still marks it completed and the piece ready."""
+    if job.status not in ("queued", "processing"):
+        return
+    minutes = int(current_app.config.get("JOB_STALE_MINUTES") or 15)
+    touched = job.updated_at or job.created_at
+    if touched is None:
+        return
+    if touched.tzinfo is None:  # SQLite hands back naive UTC
+        touched = touched.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) - touched < timedelta(minutes=minutes):
+        return
+    job.status = "failed"
+    job.error_message = (f"The garment processor didn't finish within {minutes} minutes (it may have "
+                         "restarted). Your photo is kept: delete this piece and shoot it again.")
+    job.current_step = "Stopped: the processor didn't answer"
+    item = Item.query.filter_by(id=job.item_id, user_id=job.user_id).first() if job.item_id else None
+    if item and item.status == PROCESSING:
+        item.status = FAILED
+    db.session.commit()
+    audit_log("cv_job_expired", job.user_id, {"job_id": job.id, "item_id": job.item_id})
+
+
 @items_bp.route("/jobs/<job_id>", methods=["GET"])
 @jwt_required
 def get_job_status(job_id: str):
@@ -123,6 +171,7 @@ def get_job_status(job_id: str):
             }
         }), 404
 
+    expire_if_stale(job)
     resp = job.to_dict()
     if job.item_id:
         item = Item.query.filter_by(id=job.item_id, user_id=g.user_id).first()
@@ -195,6 +244,9 @@ def update_item(item_id: str, validated_data: ItemUpdateSchema):
             }
         }), 404
 
+    # An automatic name ("Navy jeans") follows corrected tags; a typed one stays.
+    auto_named = is_automatic_name(item.name, item.color, item.subcategory, item.category)
+
     if validated_data.name is not None:
         item.name = validated_data.name
     if validated_data.category is not None:
@@ -219,6 +271,9 @@ def update_item(item_id: str, validated_data: ItemUpdateSchema):
         item.weather_suitability = weather_suitability_for(item.category, item.subcategory)
     if validated_data.needs_review is not None:
         item.needs_review = validated_data.needs_review
+    tags_changed = any(v is not None for v in (validated_data.category, validated_data.subcategory, validated_data.color))
+    if validated_data.name is None and auto_named and tags_changed and item.processed_image_key:
+        item.name = auto_name(item.color, item.subcategory, item.category)
 
     db.session.commit()
     audit_log("item_tags_updated", g.user_id, {"item_id": item.id})
@@ -286,7 +341,7 @@ def serve_signed_media(key: str):
     if not file_bytes:
         return jsonify({"error": {"code": "NOT_FOUND", "message": "Image not found."}}), 404
 
-    content_type = "image/png" if key.endswith(".png") else "image/jpeg"
+    content_type = {"png": "image/png", "webp": "image/webp"}.get(key.rsplit(".", 1)[-1].lower(), "image/jpeg")
     return send_file(
         io.BytesIO(file_bytes),
         mimetype=content_type,

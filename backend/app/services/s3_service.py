@@ -37,13 +37,18 @@ class StorageService:
         if self.mode == "s3":
             try:
                 import boto3
+                from botocore.config import Config as BotoConfig
                 endpoint = app.config.get("S3_ENDPOINT_URL")
                 self.s3_client = boto3.client(
                     "s3",
                     aws_access_key_id=app.config.get("AWS_ACCESS_KEY_ID"),
                     aws_secret_access_key=app.config.get("AWS_SECRET_ACCESS_KEY"),
                     region_name=app.config.get("AWS_REGION", "us-east-1"),
-                    endpoint_url=endpoint if endpoint else None
+                    endpoint_url=endpoint if endpoint else None,
+                    # Never hang a request on a silent store: boto3's defaults
+                    # (60 s connect, legacy retries) took 111 s per upload.
+                    config=BotoConfig(connect_timeout=3, read_timeout=10,
+                                      retries={"total_max_attempts": 2, "mode": "standard"}),
                 )
             except Exception as e:
                 app.logger.warning(f"Failed to initialize boto3 S3 client ({e}). Falling back to local storage.")
@@ -125,6 +130,31 @@ class StorageService:
                 except Exception:
                     return False
             return False
+
+    def delete_user_files(self, user_id: str) -> int:
+        """Removes every stored object of one user: raw/<user>/ and
+        processed/<user>/ (account deletion). Returns how many were removed."""
+        if not user_id or "/" in user_id or user_id in (".", ".."):
+            return 0
+        removed = 0
+        for prefix in (f"raw/{user_id}/", f"processed/{user_id}/"):
+            if self.mode == "s3" and self.s3_client:
+                try:
+                    paginator = self.s3_client.get_paginator("list_objects_v2")
+                    for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+                        keys = [{"Key": obj["Key"]} for obj in page.get("Contents", [])]
+                        if keys:
+                            self.s3_client.delete_objects(Bucket=self.bucket, Delete={"Objects": keys})
+                            removed += len(keys)
+                except Exception:
+                    current_app.logger.warning(f"Storage: could not remove {prefix}", exc_info=True)
+            else:
+                folder = self.local_dir / prefix
+                if folder.is_dir():
+                    import shutil
+                    removed += sum(1 for f in folder.rglob("*") if f.is_file())
+                    shutil.rmtree(folder, ignore_errors=True)
+        return removed
 
     def generate_signed_url(self, key: str, expires_in: int = 3600) -> str:
         """

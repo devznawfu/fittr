@@ -1,9 +1,10 @@
-"""Flask CLI commands for the CV models (openspec/changes/real-cv-models).
+"""Flask CLI commands for the CV models (openspec/changes/archive/2026-12-06-real-cv-models).
 
     flask --app run cv-download            download SAM2 + OpenFashionCLIP weights
     flask --app run cv-status              which backend uploads will use, and why
     flask --app run cv-wipe-items [--yes]  delete garments tagged by the stand-in
     flask --app run demo-seed --email ... --photos ...   fill a demo account (app/demo_seed.py)
+    flask --app run preflight [--email ...] [--load-models]  is this server ready for a demo?
 """
 import json
 from pathlib import Path
@@ -26,6 +27,15 @@ def register_cli(app):
         """Fill one account with garments and an outfit history, through the real API."""
         from app.demo_seed import seed
         seed(email, photos_dir, reset=reset, allow_standin=allow_standin, city=city, yes=yes)
+
+    @app.cli.command("preflight")
+    @click.option("--email", default=None, help="The demo account to check (garments, city, today's outfit).")
+    @click.option("--load-models", is_flag=True, help="Load the AI models now (slower, proves they work).")
+    def preflight(email, load_models):
+        """Check everything a demo needs: settings, database, storage, queue, models, Google, weather."""
+        from app.preflight import run_preflight
+        if not run_preflight(email, load_models, click.echo):
+            raise SystemExit(1)
 
     @app.cli.command("cv-download")
     def cv_download():

@@ -2,6 +2,7 @@ import os
 import logging
 from flask import Flask, jsonify
 from flask_cors import CORS
+from werkzeug.middleware.proxy_fix import ProxyFix
 from app.config import Config, DEV_ONLY_SECRET_PREFIX
 from app.models.base import db
 from app.core.middleware import register_error_handlers
@@ -35,6 +36,11 @@ def _add_missing_columns(conn, logger):
             conn.exec_driver_sql(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {col_type}')
             logger.info(f"Schema: added column {table.name}.{col.name} ({col_type})")
 
+# HS256 keys (JWT, signed media links, OAuth state) shorter than the hash
+# output are brute-forceable; RFC 7518 3.2 asks for at least 32 bytes.
+MIN_SECRET_BYTES = 32
+
+
 def _require_production_secrets(app):
     """In production, refuse to start with a missing or dev-only secret."""
     if os.getenv("FLASK_ENV") != "production":
@@ -42,16 +48,25 @@ def _require_production_secrets(app):
     bad = [
         key for key in ("SECRET_KEY", "JWT_SECRET_KEY")
         if not app.config.get(key) or str(app.config[key]).startswith(DEV_ONLY_SECRET_PREFIX)
+        or len(str(app.config[key]).encode("utf-8")) < MIN_SECRET_BYTES
     ]
     if bad:
         raise RuntimeError(
-            f"Refusing to start in production: set {', '.join(bad)} in the environment."
+            f"Refusing to start in production: set {', '.join(bad)} in the environment "
+            f"(at least {MIN_SECRET_BYTES} random bytes, e.g. python -c \"import secrets; print(secrets.token_urlsafe(48))\")."
         )
 
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
     _require_production_secrets(app)
+
+    # Behind proxies we run (the DCISM server: Apache -> Next.js -> here),
+    # take the visitor's address from the X-Forwarded-For entry the nearest
+    # trusted proxy appended, never from what the visitor sent.
+    hops = int(app.config.get("TRUSTED_PROXY_HOPS") or 0)
+    if hops > 0:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops)
 
     # Configure structured logging
     logging.basicConfig(
@@ -66,6 +81,20 @@ def create_app(config_class=Config):
         supports_credentials=True,
         expose_headers=["Content-Type", "Authorization"]
     )
+
+    # Security headers on every API response (Next.js adds its own to pages,
+    # but proxied /api responses pass through without them). Personal JSON is
+    # never cached; signed images may sit in the browser's private cache.
+    @app.after_request
+    def security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if response.mimetype == "application/json":
+            response.headers.setdefault("Cache-Control", "no-store")
+        elif response.mimetype.startswith("image/"):
+            response.headers.setdefault("Cache-Control", "private, max-age=3600")
+        return response
 
     # 2. Initialize Extensions
     db.init_app(app)
@@ -127,7 +156,8 @@ def create_app(config_class=Config):
 
         # Every model must be imported before create_all() reads the metadata.
         from app.models import outfit as _outfit_models, preference as _preference_models  # noqa: F401
-        from app.core.migrations import ensure_vector_index, migrate_outfit_item_ids
+        from app.core.migrations import (backfill_item_status, backfill_placeholder_names, ensure_vector_index,
+                                         migrate_outfit_item_ids)
 
         if "postgresql" in app.config.get("SQLALCHEMY_DATABASE_URI", ""):
             # Several processes start at once (gunicorn workers, the Celery worker)
@@ -141,12 +171,16 @@ def create_app(config_class=Config):
                 db.metadata.create_all(bind=conn)
                 _add_missing_columns(conn, app.logger)
                 migrated_users = migrate_outfit_item_ids(conn, app.logger)
+                backfill_placeholder_names(conn, app.logger)
+                backfill_item_status(conn, app.logger)
                 ensure_vector_index(conn, app.logger)
         else:
             db.create_all()
             with db.engine.begin() as conn:
                 _add_missing_columns(conn, app.logger)
                 migrated_users = migrate_outfit_item_ids(conn, app.logger)
+                backfill_placeholder_names(conn, app.logger)
+                backfill_item_status(conn, app.logger)
 
         if migrated_users:
             from app.tasks.preference import recompute_preference_vector

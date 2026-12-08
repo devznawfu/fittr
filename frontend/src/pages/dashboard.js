@@ -1,21 +1,24 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import ZineShell, { Dateline } from "../components/zine/ZineShell";
-import OutfitStack from "../components/zine/OutfitStack";
+import ZineShell from "../components/zine/ZineShell";
+import IssueCover from "../components/zine/IssueCover";
 import WeatherTag from "../components/zine/WeatherTag";
-import { Seal } from "../components/zine/Stamps";
 import { MixErrorNotice } from "../components/zine/Notice";
 import { useAuth } from "../hooks/useAuth";
 import { useWeather } from "../hooks/useWeather";
 import { itemsApi, outfitsApi } from "../lib/api";
 import { describeMixError } from "../lib/outfitErrors";
-import { isSameLocalDay, issueDate, issueNumber, scorePercent, statusStamp } from "../lib/zine";
+import { play } from "../lib/sound";
+import { isSameLocalDay, issueDate, issueNumber } from "../lib/zine";
+import { exactLocks, isCustomLine, lineIds } from "../lib/reels";
 
 /**
- * TODAY (Thrift Zine screen "Today"): today's latest fit as a head-to-toe
- * board with its score stamp. No fit yet today -> one tap mixes it. SHUFFLE
- * asks the engine again (the recent-outfit penalty makes it the next best).
+ * TODAY: the daily issue (Phase 6). Today's latest fit is the cover look of a
+ * zine issue, with the weather as a cover line and the score as a stamp. No
+ * fit yet today -> a blank cover and one tap prints it. NEXT ISSUE asks the
+ * engine again (the recent-outfit penalty makes it the next best) and turns
+ * to it with the transition picked on YOU.
  */
 function TodayBoard() {
   const router = useRouter();
@@ -23,7 +26,13 @@ function TodayBoard() {
   const { coords, savedCity } = weatherState;
 
   const [outfit, setOutfit] = useState(null);
+  const [edition, setEdition] = useState(0); // 0 = first issue today, 1 = "B", ...
   const [rack, setRack] = useState(null); // { pieces, toCheck }
+  const [closet, setCloset] = useState(null); // every piece, for the reels
+  const [locks, setLocks] = useState({}); // slot -> item kept through spins
+  const [line, setLine] = useState(null); // the reels' pay line
+  const [order, setOrder] = useState(null); // engine's reel order: slot -> ids, best first
+  const [lineScore, setLineScore] = useState(null); // { key, score } for a line you built
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null); // "mix" | "wear"
   const [error, setError] = useState(null);
@@ -34,12 +43,14 @@ function TodayBoard() {
       const [hist, items] = await Promise.allSettled([outfitsApi.getHistory(), itemsApi.getItems()]);
       if (!alive) return;
       if (hist.status === "fulfilled") {
-        const today = (hist.value.history || []).find((o) => isSameLocalDay(o.created_at));
-        setOutfit(today || null);
+        const todays = (hist.value.history || []).filter((o) => isSameLocalDay(o.created_at));
+        setOutfit(todays[0] || null);
+        setEdition(Math.max(0, todays.length - 1));
       }
       if (items.status === "fulfilled") {
         const list = items.value.items || [];
         setRack({ pieces: list.length, toCheck: list.filter((i) => i.needs_review).length });
+        setCloset(list);
       }
       setLoading(false);
     })();
@@ -48,23 +59,50 @@ function TodayBoard() {
     };
   }, []);
 
+  // The server fetches the weather; send device coordinates only when there
+  // is no saved city (same rule as the Mix page).
+  const location = useCallback(
+    () => (!savedCity && coords ? { lat: coords.lat, lon: coords.lon } : {}),
+    [coords, savedCity]
+  );
+
   const mix = useCallback(async () => {
     setBusy("mix");
     setError(null);
     try {
-      // The server fetches the weather; send device coordinates only when
-      // there is no saved city (same rule as the Mix page).
-      const location = !savedCity && coords ? { lat: coords.lat, lon: coords.lon } : {};
-      const res = await outfitsApi.generateOutfit({ occasion: outfit?.occasion || "casual", ...location });
+      // Locked reels go to the engine, which picks the rest around them.
+      const locked = Object.keys(locks).length ? lineIds(locks) : undefined;
+      const res = await outfitsApi.generateOutfit({ occasion: outfit?.occasion || "casual", ...location(), locked });
+      if (outfit) setEdition((n) => n + 1);
+      setLine(null); // the reels report the new pay line once they stop
+      setOrder(res.reels || null);
       setOutfit(res.outfit);
     } catch (err) {
       setError(describeMixError(err));
     } finally {
       setBusy(null);
     }
-  }, [coords, savedCity, outfit]);
+  }, [location, outfit, locks]);
 
   const wear = async () => {
+    play("thud");
+    if (custom) {
+      // Your own mix: save exactly this line (every slot locked), then log it.
+      setBusy("wear");
+      try {
+        const res = await outfitsApi.generateOutfit({
+          occasion: outfit.occasion || "casual",
+          ...location(),
+          locked: exactLocks(line),
+        });
+        await outfitsApi.submitFeedback(res.outfit.id, "accepted");
+        router.push(`/roulette/result/${res.outfit.id}`);
+      } catch (err) {
+        setBusy(null);
+        setError({ title: "Couldn't save your mix", text: err.message, retry: false });
+      }
+      return;
+    }
     if (outfit.status !== "accepted" && outfit.status !== "worn") {
       setBusy("wear");
       try {
@@ -78,44 +116,78 @@ function TodayBoard() {
     router.push(`/roulette/result/${outfit.id}`);
   };
 
-  const score = scorePercent(outfit?.score);
+  const onLock = useCallback((slot, item) => {
+    setLocks((l) => {
+      const next = { ...l };
+      if (next[slot]) delete next[slot];
+      else if (item) next[slot] = item;
+      return next;
+    });
+  }, []);
+  const custom = Boolean(outfit && line && isCustomLine(line, outfit));
+  const lineKey = custom ? JSON.stringify(lineIds(line)) : null;
+
+  // A line you built gets its own score, live (read only on the server). A
+  // short wait first, so a quick run of swipes asks once.
+  useEffect(() => {
+    if (!lineKey) return undefined;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await outfitsApi.scoreOutfit({ items: JSON.parse(lineKey), ...location() });
+        if (alive) setLineScore({ key: lineKey, score: res.score });
+      } catch {
+        // No score: the seal keeps its "?".
+      }
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [lineKey, location]);
+
+  const customScore = lineScore && lineScore.key === lineKey ? lineScore.score : null;
+  const reels = closet ? { closet, order, locks, onLock, onLineChange: setLine, custom, customScore } : null;
+
   const logged = outfit && outfit.status !== "generated";
   const waitingForWeather = weatherState.loading;
+  const now = new Date();
 
   return (
     <>
-      <Dateline left={`fittr zine — no. ${issueNumber()}`} right={issueDate(new Date())} />
-      <div className="relative mt-1">
-        <h1 className="zine-display text-[60px] pr-20">
-          Today&apos;s <span className="text-zine-tomato">fit</span>
-        </h1>
-        {outfit && (
-          <Seal
-            className="absolute right-0 -top-1"
-            big={logged ? statusStamp(outfit.status).text : score ?? "—"}
-            caption={logged ? "logged" : "match"}
-          />
-        )}
-      </div>
-
-      <WeatherTag state={weatherState} />
+      <h1 className="sr-only">Today&apos;s fit</h1>
+      {(!weatherState.weather || !outfit) && <WeatherTag state={weatherState} />}
 
       {loading ? (
-        <p className="zine-note text-lg mt-8 text-zine-ink-muted">pulling today&apos;s page...</p>
+        <p className="zine-note text-lg mt-8 text-zine-ink-muted">pulling today&apos;s issue off the press...</p>
       ) : rack && rack.pieces === 0 ? (
-        <div className="zine-panel mt-4 p-6 text-center space-y-3">
-          <p className="zine-display text-3xl">Your rack is empty</p>
-          <p className="text-xs">Snap a few pieces first. fittr needs at least a top and a bottom.</p>
+        <div className="zine-cover mt-3 text-center">
+          <p className="zine-cover-mast text-left">fittr</p>
+          <p className="zine-display text-[34px] mt-8">An empty rack</p>
+          <p className="text-xs mt-2 mb-6 max-w-[26ch] mx-auto">
+            Snap a few pieces first. fittr needs at least a top and a bottom to print an issue.
+          </p>
           <Link href="/wardrobe/upload" className="zine-btn zine-btn-primary">
             + Snap a piece
           </Link>
         </div>
       ) : outfit ? (
-        <OutfitStack items={outfit.items} />
+        <IssueCover outfit={outfit} weather={weatherState.weather} edition={edition} reels={reels} />
       ) : (
-        <div className="zine-panel mt-4 px-6 py-10 text-center">
-          <p className="zine-note text-xl">nothing on the board yet today</p>
-          <p className="text-xs mt-2 text-zine-ink-muted">fittr checks the weather, your colors and your taste.</p>
+        <div className="zine-cover mt-3">
+          <div className="flex items-end justify-between border-b-2 border-zine-ink pb-1">
+            <p className="zine-cover-mast">fittr</p>
+            <p className="text-right text-[10px] font-bold leading-tight uppercase pb-1.5">
+              No. {issueNumber(now)}
+              <br />
+              {issueDate(now)}
+            </p>
+          </div>
+          <div className="zine-halftone opacity-20 h-56 mt-4" aria-hidden="true" />
+          <p className="zine-note text-xl text-center -mt-36 relative">today&apos;s issue isn&apos;t printed yet</p>
+          <p className="text-[11px] text-center mt-2 mb-24 relative max-w-[30ch] mx-auto">
+            fittr reads the weather, your colors and what you kept, then picks the cover look.
+          </p>
         </div>
       )}
 
@@ -131,7 +203,7 @@ function TodayBoard() {
                 disabled={Boolean(busy)}
                 className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
               >
-                {busy === "wear" ? "Logging..." : logged ? "Open it →" : "Wear it →"}
+                {busy === "wear" ? "Logging..." : custom ? "Wear your mix →" : logged ? "Open it →" : "Wear it →"}
               </button>
               <button
                 type="button"
@@ -139,7 +211,7 @@ function TodayBoard() {
                 disabled={Boolean(busy) || waitingForWeather}
                 className="zine-btn zine-btn-paper zine-btn-lg"
               >
-                {busy === "mix" ? "Mixing..." : "Shuffle"}
+                {busy === "mix" ? "Spinning..." : Object.keys(locks).length ? "Spin the rest" : "Spin next issue"}
               </button>
             </>
           ) : (
@@ -149,7 +221,7 @@ function TodayBoard() {
               disabled={Boolean(busy) || waitingForWeather}
               className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
             >
-              {busy === "mix" ? "Mixing..." : "Mix today's fit →"}
+              {busy === "mix" ? "Printing..." : "Print today's issue →"}
             </button>
           )}
         </div>

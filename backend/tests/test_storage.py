@@ -101,3 +101,32 @@ def test_media_endpoint_serves_s3_objects(client, monkeypatch):
     assert res.mimetype == "image/png"
     assert res.data == b"PNG-bytes"
     assert client.get(url.replace("sig=", "sig=0")).status_code == 403
+
+
+def test_the_s3_client_gives_up_in_seconds(tmp_path):
+    """boto3's defaults (60 s connect, legacy retries) made one upload to a
+    silent MinIO hang for 111 s (measured)."""
+    flask_app = Flask(__name__)
+    flask_app.config.update(SECRET_KEY="test", S3_STORAGE_MODE="s3", LOCAL_UPLOAD_DIR=tmp_path,
+                            S3_ENDPOINT_URL="http://10.255.255.1:9000",
+                            AWS_ACCESS_KEY_ID="x", AWS_SECRET_ACCESS_KEY="y")
+    cfg = StorageService(flask_app).s3_client.meta.config
+    assert cfg.connect_timeout <= 3 and cfg.read_timeout <= 10
+    assert cfg.retries["total_max_attempts"] <= 2
+
+
+def test_storage_down_on_upload_is_a_503_and_saves_nothing(client, auth_headers, monkeypatch):
+    from pathlib import Path
+    from app.models.item import Item
+    from app.models.job import AsyncJob
+
+    def down(*args, **kwargs):
+        raise ConnectionError("storage unreachable")
+
+    monkeypatch.setattr(storage_service, "upload_file", down)
+    photo = (Path(__file__).parent / "fixtures" / "garments" / "jeans.jpg").read_bytes()
+    resp = client.post("/api/items", headers={"Authorization": auth_headers["Authorization"]},
+                       data={"file": (io.BytesIO(photo), "jeans.jpg")}, content_type="multipart/form-data")
+    assert resp.status_code == 503
+    assert resp.get_json()["error"]["code"] == "STORAGE_UNAVAILABLE"
+    assert Item.query.count() == 0 and AsyncJob.query.count() == 0

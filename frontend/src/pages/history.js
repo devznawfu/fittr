@@ -8,7 +8,7 @@ import Notice from "../components/zine/Notice";
 import { useAuth } from "../hooks/useAuth";
 import { outfitsApi } from "../lib/api";
 import { useTemp } from "../lib/prefs";
-import { issueDate, outfitNames } from "../lib/zine";
+import { groupByDay, issueDate, issueLabel, issueTime, outfitNames } from "../lib/zine";
 
 /**
  * BACK ISSUES: the last 50 fits (status stamp per row) and the favorites, as
@@ -86,24 +86,36 @@ function BackIssues() {
             </Link>
           </div>
         ) : (
-          <ul>
-            {history.map((o) => (
-              <li key={o.id}>
-                <Link href={`/roulette/result/${o.id}`} className="zine-row flex items-center gap-3 py-2.5">
-                  <OutfitThumb items={o.items} />
-                  <span className="flex-1 min-w-0">
-                    <span className="block zine-display text-[22px]">
-                      {issueDate(o.created_at)}
-                      {o.is_favorite && <span className="text-zine-tomato text-base" aria-label="favorite"> ♥</span>}
-                    </span>
-                    <span className="block text-[10px] font-bold mt-0.5">{meta(o)}</span>
-                    <span className="block zine-note text-[15px] truncate">{outfitNames(o.items) || o.name}</span>
+          <div>
+            {groupByDay(history).map((day) => (
+              <section key={day.key} aria-label={issueDate(day.date)} className="mt-5">
+                <h2 className="flex items-baseline justify-between border-b-2 border-zine-ink pb-1">
+                  <span className="zine-display text-[26px]">{issueDate(day.date)}</span>
+                  <span className="text-[10px] font-bold uppercase">
+                    {day.outfits.length} issue{day.outfits.length === 1 ? "" : "s"}
                   </span>
-                  <StatusStamp status={o.status} />
-                </Link>
-              </li>
+                </h2>
+                <ul>
+                  {day.outfits.map((o) => (
+                    <li key={o.id}>
+                      <Link href={`/roulette/result/${o.id}`} className="zine-row flex items-center gap-3 py-2">
+                        <OutfitThumb items={o.items} />
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[11px] font-bold uppercase">
+                            {issueLabel(o.created_at, o.edition)} · {issueTime(o.created_at)}
+                            {o.is_favorite && <span className="text-zine-tomato-text" aria-label="favorite"> ♥</span>}
+                          </span>
+                          <span className="block zine-note text-[16px] leading-snug truncate">{outfitNames(o.items) || o.name}</span>
+                          <span className="block text-[10px] text-zine-ink-muted mt-0.5">{meta(o)}</span>
+                        </span>
+                        <StatusStamp status={o.status} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         )
       )}
 

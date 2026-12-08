@@ -26,13 +26,16 @@ export function StatusStamp({ status }) {
  * The score receipt (CLAUDE.md section 8): each term, its weight, the
  * penalties and the total, with the color rule and any relaxed slots in words.
  */
-export function ScoreReceipt({ score, metrics }) {
+export function ScoreReceipt({ score, metrics, printing = false }) {
   const lines = receiptLines(metrics);
   const notes = receiptNotes(metrics);
   const total = scorePercent(score);
 
   return (
-    <section aria-label="Score breakdown" className="zine-receipt mt-4 px-3 pt-3 text-[11px] leading-relaxed">
+    <section
+      aria-label="Score breakdown"
+      className={`zine-receipt mt-4 px-3 pt-3 text-[11px] leading-relaxed ${printing ? "fx-receipt" : ""}`}
+    >
       <p className="text-[10px] font-bold tracking-widest text-center uppercase">why this fit</p>
       <div className="zine-dashed my-2" />
       {lines ? (

@@ -35,3 +35,11 @@ def test_http_errors_keep_their_own_handlers(client):
     res = client.get("/api/no-such-route")
     assert res.status_code == 404
     assert res.get_json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_api_responses_carry_security_headers(client, auth_headers):
+    res = client.get("/api/users/me", headers=auth_headers)
+    assert res.headers["X-Content-Type-Options"] == "nosniff"
+    assert res.headers["X-Frame-Options"] == "DENY"
+    assert res.headers["Cache-Control"] == "no-store"  # personal data is never cached
+    assert client.get("/api/health").headers["X-Content-Type-Options"] == "nosniff"

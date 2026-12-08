@@ -54,7 +54,7 @@ def test_reject_does_not_touch_the_preference_vector(client, auth_headers, dispa
 def test_bodies_outside_the_contract_are_rejected(client, auth_headers, dispatched, body):
     outfit, _, _ = outfit_for(user_for())
     res = post(client, auth_headers, outfit.id, body)
-    assert res.status_code == 422
+    assert res.status_code == 400
     assert res.get_json()["error"]["code"] == "VALIDATION_ERROR"
     assert OutfitFeedback.query.count() == 0
 

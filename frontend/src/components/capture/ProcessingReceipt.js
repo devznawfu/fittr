@@ -1,8 +1,12 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { CHECKS } from "../../lib/capture/checks";
 import ReceiptLine from "./ReceiptLine";
 import ReceiptResult from "./ReceiptResult";
+
+// After this long without a finished job, say so: the worker may be busy or
+// down. The server fails a job nobody finishes (JOB_STALE_MINUTES).
+const SLOW_MS = 30000;
 
 const BACKEND_LABEL = {
   "sam2+openfashionclip": "SAM2 + OpenFashionCLIP",
@@ -18,6 +22,12 @@ export default function ProcessingReceipt({ captureType, checks, job, item, erro
   const notChecked = checks?.type === null;
   const done = Boolean(item);
   const progress = Math.max(5, Math.min(100, job?.progress ?? 5));
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (done || error) return undefined;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [done, error]);
 
   return (
     <section aria-labelledby="receipt-title" className="space-y-6">
@@ -45,7 +55,15 @@ export default function ProcessingReceipt({ captureType, checks, job, item, erro
 
         {!done && !error && (
           <div>
-            <p aria-live="polite" className="text-xs min-h-[2.5rem]">{job?.current_step || "Uploading the photo..."}</p>
+            <p aria-live="polite" className="text-xs min-h-[2.5rem]">
+              {job?.current_step || "Uploading the photo..."}
+              {slow && (
+                <span className="block mt-1 zine-note text-sm">
+                  Taking longer than usual. Your photo is saved, so you can leave this page: the piece shows up
+                  in your closet when it&apos;s done.
+                </span>
+              )}
+            </p>
             <div
               className="h-4 border-2 border-zine-ink bg-zine-card mt-2"
               role="progressbar"

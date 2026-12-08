@@ -2,6 +2,10 @@ from flask import Blueprint, jsonify, g, make_response
 from app.models.base import db
 from app.models.outfit import Outfit, OutfitFeedback, OutfitItem
 from app.models.preference import UserPreferenceVector
+from app.models.item import Item
+from app.models.job import AsyncJob
+from app.models.capsule import Capsule
+from app.services.s3_service import storage_service
 from app.core.middleware import jwt_required, validate_request, audit_log
 from app.core.security import clear_refresh_cookie
 from app.schemas.user import UserUpdateSchema, OnboardingSchema
@@ -75,17 +79,25 @@ def delete_account():
     user = g.current_user
     user_id = user.id
 
-    # Outfit pieces, the feedback log and the taste vector go too (explicit:
-    # SQLite does not enforce FK cascades here).
+    # Every row is deleted explicitly: SQLite (the no-Docker and live mode)
+    # does not enforce the FK cascades, and the ORM cascades are passive, so
+    # deleting only the user row used to leave the garments, jobs and photos.
     outfit_ids = [row.id for row in Outfit.query.with_entities(Outfit.id).filter_by(user_id=user_id)]
+    item_ids = [row.id for row in Item.query.with_entities(Item.id).filter_by(user_id=user_id)]
     if outfit_ids:
         OutfitItem.query.filter(OutfitItem.outfit_id.in_(outfit_ids)).delete(synchronize_session=False)
+    if item_ids:
+        OutfitItem.query.filter(OutfitItem.item_id.in_(item_ids)).delete(synchronize_session=False)
     OutfitFeedback.query.filter_by(user_id=user_id).delete(synchronize_session=False)
     UserPreferenceVector.query.filter_by(user_id=user_id).delete(synchronize_session=False)
-
+    for model in (Outfit, Item, AsyncJob, Capsule):
+        model.query.filter_by(user_id=user_id).delete(synchronize_session=False)
     db.session.delete(user)
     db.session.commit()
-    audit_log("account_deleted", user_id)
+
+    # Then the photos themselves (raw and cut-outs).
+    files_removed = storage_service.delete_user_files(user_id)
+    audit_log("account_deleted", user_id, {"files_removed": files_removed})
 
     response = make_response(jsonify({
         "message": "Account and all associated wardrobe data successfully deleted."

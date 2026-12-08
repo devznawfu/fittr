@@ -53,7 +53,7 @@ def pseudo_embedding(image_bytes: bytes, category: str, dominant_rgb: Tuple[int,
     for i in range(64, 192):
         vec[i] = math.sin((i - 64) * 0.2 + offset) * 0.8
     with Image.open(io.BytesIO(image_bytes)) as img:
-        thumb = list(img.convert("L").resize((32, 32)).getdata())
+        thumb = list(img.convert("L").resize((32, 32)).tobytes())  # one byte per pixel (getdata is deprecated)
     for idx, i in enumerate(range(192, dim)):
         vec[i] = (thumb[idx % len(thumb)] / 255.0 - 0.5) * 1.2
     norm = math.sqrt(sum(x * x for x in vec))

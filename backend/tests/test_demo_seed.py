@@ -74,13 +74,11 @@ def test_seeds_garments_and_a_real_history(app, photos):
 
     items = Item.query.filter_by(user_id=user.id).all()
     assert len(items) == 5
-    by_name = {}
-    for it in items:
-        by_name.setdefault(it.name, []).append(it)
-    # The folder is the capture type: it fixes the category and names the piece.
-    assert {it.category for it in by_name["Pants"] + by_name["Shorts"]} == {"lowerwear"}
-    assert {it.category for it in by_name["Shoes"]} == {"footwear"}
-    assert by_name["Top"][0].category == "upperwear"
+    # The folder fixes the category (pants, shorts -> lowerwear; shoes x2 ->
+    # footwear; top -> upperwear), and each piece is named from its tags once
+    # tagged, never left as the folder's label (Phase 6).
+    assert sorted(it.category for it in items) == ["footwear", "footwear", "lowerwear", "lowerwear", "upperwear"]
+    assert not any(it.name in ("Pants", "Shorts", "Shoes", "Top", "New Garment") for it in items)
     assert all(it.processed_image_key and it.embedding for it in items)
     assert all(j.status == "completed" for j in AsyncJob.query.filter_by(user_id=user.id))
 
@@ -91,6 +89,19 @@ def test_seeds_garments_and_a_real_history(app, photos):
     assert sum(o.is_favorite for o in outfits) == 1
     assert any(it.wear_count for it in items)
     assert "5 garments" in result.output and "6 outfits" in result.output
+
+
+def test_waits_out_the_rate_limit_instead_of_failing(app, photos, monkeypatch):
+    """The per-user limit (RATELIMIT_DEFAULT) applies to the seed too: on a
+    429 it waits and retries, like a polite client, instead of stopping."""
+    import app.demo_seed as demo_seed
+    monkeypatch.setattr(demo_seed, "RETRY_SECONDS", 0.2)
+    app.config.update(RATELIMIT_IN_TESTS=True, RATELIMIT_DEFAULT="3/second")  # the 5 uploads in a row trip it
+    user = seeded_user()
+    result = run(app, "--email", "demo@fittr.dev", "--photos", str(photos), "--allow-standin")
+    assert result.exit_code == 0, result.output
+    assert "rate limit" in result.output
+    assert len(Outfit.query.filter_by(user_id=user.id).all()) == 6
 
 
 def test_refuses_to_seed_on_top_of_an_existing_closet(app, photos):

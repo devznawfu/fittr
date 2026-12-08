@@ -78,6 +78,52 @@ export function pieceLabel(item) {
   return (sub || SLOT_LABEL[slotOf(item)] || "Piece").toUpperCase();
 }
 
+// Flat-lay board (Phase 6): one scale for the whole look. Height of each row
+// at scale 1, and how far it tucks under the row above (top hem over the
+// waistband, trouser hem over the shoes).
+const FLAT_HEIGHT = { accessory: 58, torso: 172, bottom: 232, footwear: 78 };
+const FLAT_TUCK = { accessory: 0, torso: 10, bottom: 26, footwear: 22 };
+
+/**
+ * Rows of the flat-lay, head to toe. A jacket shares the torso row with the
+ * top (jacket "under", top "over"); alone it takes the row ("solo"). Each row
+ * has a height, how far it tucks under the row above, and a z-index that
+ * falls from head to toe so the upper piece lies on top.
+ */
+export function flatLay(items, scale = 1) {
+  const bySlot = {};
+  headToToe(items).forEach((it) => {
+    const slot = slotOf(it);
+    (bySlot[slot] = bySlot[slot] || []).push(it);
+  });
+  const rows = [];
+  const push = (kind, pieces) => pieces.length && rows.push({ kind, pieces });
+  push("accessory", (bySlot.accessory || []).slice(0, 1).map((item) => ({ item, role: "solo" })));
+  const layer = (bySlot.outerwear || [])[0];
+  const top = (bySlot.top || [])[0];
+  if (layer && top) push("torso", [{ item: layer, role: "under" }, { item: top, role: "over" }]);
+  else if (layer || top) push("torso", [{ item: layer || top, role: "solo" }]);
+  push("bottom", (bySlot.bottom || []).slice(0, 1).map((item) => ({ item, role: "solo" })));
+  push("footwear", (bySlot.footwear || []).slice(0, 1).map((item) => ({ item, role: "solo" })));
+  return rows.map((row, i) => {
+    const height = Math.round(FLAT_HEIGHT[row.kind] * scale);
+    return {
+      ...row,
+      // Shorts stop at the knee: drawn at half the row, hanging from the
+      // waistband, so the gap below reads as legs. The row (and everything
+      // under it) keeps its height. Known from the tag, not the photo.
+      pieces: row.pieces.map((p) => (isShorts(p.item) ? { ...p, drawHeight: Math.round(height / 2), anchor: "top" } : p)),
+      height,
+      tuck: i === 0 ? 0 : Math.round(FLAT_TUCK[row.kind] * scale),
+      z: rows.length - i,
+    };
+  });
+}
+
+function isShorts(item) {
+  return (item?.subcategory || "").trim().toLowerCase() === "shorts" || item?.capture_type === "shorts";
+}
+
 /** Handwritten note under the label, e.g. "navy, worn 9×". */
 export function pieceNote(item) {
   const parts = [];
@@ -94,6 +140,18 @@ export function cardMeta(item) {
   return `${kind} · ${worn > 0 ? `worn ${worn}×` : "new"}`.toUpperCase();
 }
 
+/**
+ * What a closet card says about a piece: a sticker (or none), the line under
+ * the name and its tone. Words always carry the state, never color alone.
+ * items.status: processing -> ready | failed (CLAUDE.md section 5).
+ */
+export function cardState(item) {
+  if (item?.status === "processing") return { sticker: "PROCESSING", line: "BEING TAGGED...", tone: "wait" };
+  if (item?.status === "failed") return { sticker: "DIDN'T TAKE", line: "DELETE AND SHOOT AGAIN", tone: "alert" };
+  if (item?.needs_review) return { sticker: "CHECK ME?", line: "CHECK THE TAGS", tone: "alert" };
+  return { sticker: null, line: cardMeta(item), tone: null };
+}
+
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -108,6 +166,44 @@ export function issueDate(value) {
 export function issueNumber(date = new Date()) {
   const start = new Date(date.getFullYear(), 0, 0);
   return Math.floor((date - start) / 86400000);
+}
+
+/** "No. 341", or "No. 341C" for the third issue printed that day (edition 2). */
+export function issueLabel(value, edition = 0) {
+  const d = value instanceof Date ? value : new Date(value);
+  const letter = edition > 0 ? String.fromCharCode(65 + (edition % 26)) : "";
+  return `No. ${issueNumber(d)}${letter}`;
+}
+
+/** "7:03 PM" in local time. */
+export function issueTime(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * Back issues grouped by local day, newest day first, each outfit with its
+ * edition that day (the day's first is 0 = "No. 341", the next "No. 341B").
+ * Input is newest first, as GET /api/outfits/history returns it.
+ */
+export function groupByDay(outfits) {
+  const days = [];
+  const byKey = {};
+  (outfits || []).forEach((o) => {
+    const d = new Date(o.created_at);
+    const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    if (!byKey[key]) {
+      byKey[key] = { key, date: d, outfits: [] };
+      days.push(byKey[key]);
+    }
+    byKey[key].outfits.push(o);
+  });
+  days.forEach((day) => {
+    const n = day.outfits.length;
+    day.outfits = day.outfits.map((o, i) => ({ ...o, edition: n - 1 - i }));
+  });
+  return days;
 }
 
 export function isSameLocalDay(value, now = new Date()) {
@@ -174,7 +270,12 @@ export function outfitNames(items) {
 }
 
 // Uploads without a name get the API default; show what it is instead.
-const DEFAULT_NAMES = new Set(["new garment", "untitled garment", ""]);
+// Capture-type labels too ("Top"): the API names pieces from their tags now,
+// but an old row can still carry one until the startup backfill runs.
+const DEFAULT_NAMES = new Set([
+  "new garment", "untitled garment", "",
+  "top", "jacket", "pants", "shorts", "skirt", "shoes", "socks", "cap",
+]);
 
 /** "navy cap" for an unnamed piece, else the name the user gave it. */
 export function displayName(item) {

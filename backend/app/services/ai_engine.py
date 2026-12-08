@@ -8,7 +8,7 @@ top of pgvector similarity.
   4. best + breakdown     -> OutfitRecommendationEngine.generate_outfit()
 
 The weights and thresholds are hand-set; see
-openspec/changes/recommender-to-spec/design.md, "Basis and limits".
+openspec/changes/archive/2026-12-06-recommender-to-spec/design.md, "Basis and limits".
 """
 import math
 from dataclasses import dataclass, field
@@ -185,6 +185,18 @@ def weather_fit(item: Item, temp_c: float, is_raining: bool) -> float:
     return max(0.0, min(1.0, fit))
 
 
+def is_socks(item: Item) -> bool:
+    return (item.subcategory or "").strip().lower() == "socks" or item.capture_type == "socks"
+
+
+def shoes_over_socks(footwear: List[Item]) -> List[Item]:
+    """Socks are filed under footwear (CLAUDE.md 10.1) but never replace shoes:
+    with any shoes owned, only shoes are candidates for the footwear slot.
+    Socks are picked only when the user owns no shoes at all."""
+    shoes = [it for it in footwear if not is_socks(it)]
+    return shoes or footwear
+
+
 def filter_by_weather(by_slot: Dict[str, List[Item]], temp_c: float,
                       is_raining: bool) -> Tuple[Dict[str, List[Item]], List[str], str]:
     """Step 1. Returns (items per slot that suit today, relaxed slots, outerwear mode)."""
@@ -356,9 +368,11 @@ class OutfitRecommendationEngine:
 
     @staticmethod
     def _extend(base: List[Item], cands: Dict[str, List[Item]], outer_mode: str,
-                ctx: ScoringContext) -> Tuple[List[Item], Dict[str, Any]]:
+                ctx: ScoringContext, locked: Optional[Dict[str, Optional[Item]]] = None
+                ) -> Tuple[List[Item], Dict[str, Any]]:
         """Attach outerwear (when required, or when it raises the score) and an
-        accessory (only when it raises the score)."""
+        accessory (only when it raises the score). A locked accessory is always
+        worn."""
         if outer_mode == "required" and cands["outerwear"]:
             options = [base + [o] for o in cands["outerwear"]]
         elif outer_mode == "optional":
@@ -366,20 +380,81 @@ class OutfitRecommendationEngine:
         else:
             options = [base]
         with_outer, _ = _best(options, ctx)
-        return _best([with_outer] + [with_outer + [a] for a in cands["accessory"]], ctx)
+        accessories = [with_outer + [a] for a in cands["accessory"]]
+        if (locked or {}).get("accessory") is not None:
+            return _best(accessories, ctx)
+        return _best([with_outer] + accessories, ctx)
+
+    @staticmethod
+    def _context(user_id: str, items: List[Item], weather: Dict[str, Any], now: datetime,
+                 chosen_by_user: bool = False
+                 ) -> Tuple[ScoringContext, Optional[List[float]], bool, Optional[str]]:
+        """The scoring context. A look the user chose piece by piece skips the
+        recent penalty: that rule only keeps Spin from repeating itself, and
+        a look you built is not a repeat (it would otherwise lose points for
+        sharing pieces with the cover you built it from)."""
+        temp_c = float(weather["temperature"])
+        is_raining = bool(weather.get("is_raining", False))
+        preference, cold_start, space = resolve_preference_vector(user_id, items)
+        recent = [] if chosen_by_user else recent_outfits(user_id, now)
+        ctx = ScoringContext(temp_c, is_raining, preference,
+                             rejected_pair_weights(user_id, now), recent, space=space)
+        return ctx, preference, cold_start, space
+
+    @staticmethod
+    def rank_reels(pieces: List[Item], by_slot: Dict[str, List[Item]], ctx: ScoringContext
+                   ) -> Dict[str, List[str]]:
+        """The issue reels: for each slot in the chosen look, every piece the
+        user owns for it, best first, ranked by the score the look gets with
+        that piece swapped in (the rest unchanged). So the next piece on a
+        reel is the next-best swap. Ties keep the closet's order."""
+        line = {slot_for_category(p.category): p for p in pieces}
+        reels: Dict[str, List[str]] = {}
+        for slot, chosen in line.items():
+            pool = by_slot.get(slot) or []
+            if chosen.id not in {it.id for it in pool}:
+                pool = [chosen] + list(pool)
+            scored = []
+            for order, item in enumerate(pool):
+                swapped = [item if p is chosen else p for p in pieces]
+                scored.append((-score_combination(swapped, ctx)["score"], order, item.id))
+            reels[slot] = [item_id for _, _, item_id in sorted(scored)]
+        return reels
+
+    @classmethod
+    def score_line(cls, user_id: str, weather: Dict[str, Any], pieces: List[Item],
+                   now: Optional[datetime] = None) -> Dict[str, Any]:
+        """The section 8 score of a look the user built themselves (read only)."""
+        now = now or datetime.now(timezone.utc)
+        items = Item.ready_for(user_id).all()
+        ctx, _, cold_start, _ = cls._context(user_id, items, weather, now, chosen_by_user=True)
+        result = score_combination(pieces, ctx)
+        metrics = {k: round(v, 3) if isinstance(v, float) else v for k, v in result.items()}
+        metrics["cold_start"] = cold_start
+        return metrics
 
     @classmethod
     def generate_outfit(cls, user_id: str, weather: Dict[str, Any], occasion: str = "casual",
-                        now: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
+                        now: Optional[datetime] = None,
+                        locked: Optional[Dict[str, Optional[Item]]] = None) -> Optional[Dict[str, Any]]:
         """Section 8: weather filter -> candidates -> score -> best. None when the
-        user owns no top or no bottom."""
+        user owns no top or no bottom.
+
+        `locked` (the issue reels): slot -> the user's own piece, kept as is and
+        outside the weather filter (the user's choice wins; it still scores
+        its weather fit); slot -> None keeps that optional slot empty. The
+        engine picks the other slots around the locked pieces."""
+        locked = locked or {}
         now = now or datetime.now(timezone.utc)
-        items = Item.query.filter_by(user_id=user_id).order_by(Item.created_at.asc()).all()
+        items = Item.ready_for(user_id).order_by(Item.created_at.asc()).all()
         by_slot: Dict[str, List[Item]] = {slot: [] for slot in SLOTS}
         for item in items:
             by_slot[slot_for_category(item.category)].append(item)
         if not by_slot["top"] or not by_slot["bottom"]:
             return None
+        # Before the weather filter, so a relaxed footwear slot falls back to
+        # shoes, never to socks.
+        by_slot["footwear"] = shoes_over_socks(by_slot["footwear"])
 
         temp_c = float(weather["temperature"])
         is_raining = bool(weather.get("is_raining", False))
@@ -387,11 +462,19 @@ class OutfitRecommendationEngine:
 
         user = db.session.get(User, user_id)
         style = user.style_preference if user else None
-        preference, cold_start, space = resolve_preference_vector(user_id, items)
+        # Every slot locked = the user's own look, saved as is (no engine choice).
+        exact = {"top", "bottom", "footwear", "outerwear", "accessory"} <= set(locked)
+        ctx, preference, cold_start, space = cls._context(user_id, items, weather, now, chosen_by_user=exact)
         cands = {slot: top_k_for_slot(user_id, passed[slot], preference, style, space=space) for slot in SLOTS}
 
-        ctx = ScoringContext(temp_c, is_raining, preference,
-                             rejected_pair_weights(user_id, now), recent_outfits(user_id, now), space=space)
+        # Locked slots: exactly the user's piece (or nothing), whatever the filter said.
+        for slot, item in locked.items():
+            cands[slot] = [item] if item is not None else []
+            if slot in relaxed:
+                relaxed.remove(slot)
+        if "outerwear" in locked:
+            outer_mode = "required" if locked["outerwear"] is not None else "excluded"
+
         best = None
         scored = 0
         for top in cands["top"]:
@@ -399,7 +482,7 @@ class OutfitRecommendationEngine:
                 for shoes in (cands["footwear"] or [None]):
                     base = [top, bottom] + ([shoes] if shoes else [])
                     scored += 1
-                    pieces, result = cls._extend(base, cands, outer_mode, ctx)
+                    pieces, result = cls._extend(base, cands, outer_mode, ctx, locked)
                     if best is None or result["score"] > best[1]["score"]:
                         best = (pieces, result)
 
@@ -410,6 +493,7 @@ class OutfitRecommendationEngine:
             "relaxed_slots": relaxed,
             "combinations_scored": scored,
             "candidates_per_slot": {slot: len(c) for slot, c in cands.items()},
+            "locked_slots": sorted(slot for slot, item in locked.items() if item is not None),
         })
         color = (pieces[0].color or "daily").capitalize()
         return {
@@ -418,6 +502,7 @@ class OutfitRecommendationEngine:
             "score": metrics["score"],
             "metrics": metrics,
             "occasion": occasion,
+            "reels": cls.rank_reels(pieces, by_slot, ctx),
         }
 
 

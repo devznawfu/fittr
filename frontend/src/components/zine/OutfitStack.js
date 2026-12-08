@@ -1,60 +1,102 @@
 import React from "react";
 import Link from "next/link";
 import Cutout from "./Cutout";
-import { headToToe, pieceLabel, pieceNote, slotOf } from "../../lib/zine";
+import { displayName, flatLay, headToToe, slotOf } from "../../lib/zine";
 
-// Tallest a cut-out may be in each slot, so the stack reads like a body:
-// cap small, top and layer medium, bottoms longest, shoes small.
-const SLOT_HEIGHT = { accessory: 58, outerwear: 128, top: 128, bottom: 176, footwear: 66 };
+// Where each piece of a two-piece torso row sits: the jacket lies behind and
+// to the left, the top in front and to the right, like a styled flat-lay.
+// The jacket is wider and mostly hidden, so it peeks out on one side.
+const ROLE_STYLE = {
+  under: { transform: "translateX(-9%) rotate(calc(-3deg * var(--zine-tilt)))", zIndex: 0 },
+  over: { transform: "translateX(6%)", zIndex: 1 },
+  solo: {},
+};
+const ROLE_WIDTH = { under: "max-w-[54%]", over: "max-w-[46%]", solo: "max-w-[58%]" };
+
+// centerY: where the caption's middle sits in the row (px); by default the
+// row's middle. A piece drawn shorter than its row (shorts) passes its own
+// middle so the label sits beside the piece, not beside the gap under it.
+function Caption({ item, number, side, link, centerY }) {
+  const worn = item.wear_count || 0;
+  const body = (
+    <>
+      <span className="zine-label text-[10px] font-bold tracking-[0.08em]">
+        {String(number).padStart(2, "0")}
+        {worn > 0 && <span className="text-zine-ink-muted"> · worn {worn}×</span>}
+      </span>
+      <span className="zine-label zine-note text-[16px] leading-[1.15]">{displayName(item)}</span>
+    </>
+  );
+  const cls = `flex flex-col justify-center min-h-[44px] max-w-[96px] ${side === "left" ? "items-start text-left" : "items-end text-right"}`;
+  return (
+    <span
+      role="listitem"
+      className={`absolute top-1/2 -translate-y-1/2 z-20 ${side === "left" ? "left-0" : "right-0"}`}
+      style={centerY != null ? { top: centerY } : undefined}
+    >
+      {link && item.id ? (
+        <Link href={`/wardrobe/item/${item.id}`} className={`${cls} hover:underline`}>
+          {body}
+        </Link>
+      ) : (
+        <span className={cls}>{body}</span>
+      )}
+    </span>
+  );
+}
 
 /**
- * The head-to-toe outfit board (CLAUDE.md section 3 item 5): pieces stacked
- * accessory -> layer -> top -> bottom -> shoes by outfit_items.slot, each one
- * its real cut-out, with a numbered label on a leader line. `overlay` sits on
- * top of the board (score or feedback stamp).
+ * The outfit as a look (CLAUDE.md section 3 item 5, Phase 6 flat-lay): pieces
+ * head to toe by outfit_items.slot, all at one scale, each tucked under the
+ * one above (top hem over the waistband, trouser hem over the shoes), a jacket
+ * behind the top. Captions sit beside each piece and link to it.
  */
-export default function OutfitStack({ items, scale = 1, overlay = null, linkPieces = true }) {
-  const pieces = headToToe(items);
+export default function OutfitStack({ items, scale = 1, overlay = null, linkPieces = true, className = "mt-4" }) {
+  const rows = flatLay(items, scale);
+  let number = 0;
+
+  if (rows.length === 0) {
+    return <p className="zine-note text-lg text-center py-10 text-zine-ink-muted">no pieces in this fit</p>;
+  }
 
   return (
-    <div className="zine-panel relative mt-4 px-2 pt-6 pb-4">
-      <span className="zine-tape" style={{ left: 18, top: -11 }} aria-hidden="true" />
-      <span className="zine-tape zine-tape-r" style={{ right: 26, top: -9 }} aria-hidden="true" />
-
-      {pieces.length === 0 ? (
-        <p className="zine-note text-lg text-center py-10 text-zine-ink-muted">no pieces on this board</p>
-      ) : (
-        <ol className="space-y-1" aria-label="Outfit, head to toe">
-          {pieces.map((item, i) => {
-            const slot = slotOf(item);
-            const row = (
-              <>
-                <span className="w-[48%] shrink-0 flex justify-center items-center">
-                  <Cutout item={item} maxHeight={Math.round((SLOT_HEIGHT[slot] || 110) * scale)} />
-                </span>
-                <span className="h-px bg-zine-ink w-5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 pl-1.5 text-[10px] leading-snug">
-                  <span className="bg-zine-ink text-zine-paper px-1 font-bold">{String(i + 1).padStart(2, "0")}</span>{" "}
-                  <span className="font-bold">{pieceLabel(item)}</span>
-                  <span className="block zine-note text-[15px] truncate">{pieceNote(item)}</span>
-                </span>
-              </>
-            );
-            return (
-              <li key={item.id || i}>
-                {linkPieces && item.id ? (
-                  <Link href={`/wardrobe/item/${item.id}`} className="flex items-center min-h-[44px] hover:bg-zine-card/60">
-                    {row}
-                  </Link>
-                ) : (
-                  <div className="flex items-center min-h-[44px]">{row}</div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-
+    <div className={`relative ${className}`}>
+      <div role="list" aria-label="Outfit, head to toe" className="relative">
+        {rows.map((row, r) => (
+          <div
+            key={row.kind}
+            className="relative flex justify-center items-center"
+            style={{ height: row.height, marginTop: -row.tuck, zIndex: row.z }}
+          >
+            {row.pieces.map(({ item, role, drawHeight, anchor }, p) => {
+              number += 1;
+              const side = row.pieces.length === 2 ? (p === 0 ? "left" : "right") : r % 2 === 0 ? "right" : "left";
+              return (
+                <React.Fragment key={item.id || `${row.kind}-${p}`}>
+                  <span
+                    className={`zine-piece absolute inset-0 flex justify-center pointer-events-none ${anchor === "top" ? "items-start" : "items-center"}`}
+                    style={ROLE_STYLE[role]}
+                    aria-hidden="true"
+                  >
+                    {drawHeight ? (
+                      <Cutout item={item} label="" maxHeight={drawHeight} className={ROLE_WIDTH[role]} />
+                    ) : (
+                      <Cutout item={item} label="" maxHeight={row.height} className={`${ROLE_WIDTH[role]} h-full`} />
+                    )}
+                  </span>
+                  <Caption
+                    item={item}
+                    number={number}
+                    side={side}
+                    link={linkPieces}
+                    centerY={anchor === "top" && drawHeight ? Math.round(drawHeight / 2) : undefined}
+                  />
+                </React.Fragment>
+              );
+            })}
+          </div>
+        ))}
+      </div>
       {overlay}
     </div>
   );
@@ -67,8 +109,8 @@ export function OutfitThumb({ items, height = 76, width = 54 }) {
   const total = pieces.reduce((sum, it) => sum + (share[slotOf(it)] || 0.25), 0) || 1;
   return (
     <span
-      className="zine-panel shrink-0 flex flex-col items-center justify-center gap-px overflow-hidden"
-      style={{ width, height, borderWidth: 1.5 }}
+      className="shrink-0 flex flex-col items-center justify-center gap-px overflow-hidden bg-zine-paper-light"
+      style={{ width, height }}
       aria-hidden="true"
     >
       {pieces.map((it, i) => (

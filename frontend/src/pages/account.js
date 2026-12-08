@@ -7,12 +7,14 @@ import Notice from "../components/zine/Notice";
 import { useAuth } from "../hooks/useAuth";
 import { userApi } from "../lib/api";
 import { setPref, usePrefs } from "../lib/prefs";
+import { play } from "../lib/sound";
 import { issueDate } from "../lib/zine";
 
 const TOGGLES = [
   { key: "fahrenheit", label: "Show °F instead of °C" },
   { key: "calm", label: "Calm mode (less grain, no tilt)" },
   { key: "buzz", label: "Buzz when the camera snaps" },
+  { key: "sound", label: "Sounds (quiet; calm mode mutes them)" },
 ];
 
 function initials(name) {
@@ -135,7 +137,7 @@ function MemberPage() {
                 </button>
               </form>
             ) : (
-              <p className="zine-display text-[26px] truncate">{user?.name || "Student"}</p>
+              <p className="zine-display text-[26px] truncate">{user?.name || (user?.email || "").split("@")[0]}</p>
             )}
             <p className="text-[11px] mt-1 truncate">{user?.email}</p>
             <p className="inline-block mt-1 px-1.5 border-[1.5px] border-zine-cobalt text-zine-cobalt text-[10px] font-bold">
@@ -166,7 +168,10 @@ function MemberPage() {
               role="switch"
               aria-checked={Boolean(prefs[t.key])}
               aria-labelledby={`pref-${t.key}`}
-              onClick={() => setPref(t.key, !prefs[t.key])}
+              onClick={() => {
+                setPref(t.key, !prefs[t.key]);
+                if (t.key === "sound" && !prefs.sound) setTimeout(() => play("thud"), 0); // a sample
+              }}
               className="zine-switch"
             >
               <span />
