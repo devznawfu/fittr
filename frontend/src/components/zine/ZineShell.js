@@ -7,15 +7,15 @@ import { usePrefs } from "../../lib/prefs";
 import { useUiSounds } from "../../lib/uiSound";
 import NavIcon from "./NavIcons";
 
-// Bottom navigation (Thrift Zine canvas): TODAY · CLOSET · + SNAP · MIX · YOU.
+// Bottom navigation: TODAY · CLOSET · + ADD · PLAN · ME (plain words, 2026-12-08).
 // Each tab is an icon; its label slides out on hover or keyboard focus, and
 // the current tab always shows its label (phones have no hover).
 const TABS = [
   { href: "/dashboard", label: "Today", icon: "today", match: (p) => p === "/dashboard" || p === "/history" },
   { href: "/wardrobe", label: "Closet", icon: "closet", match: (p) => p.startsWith("/wardrobe") && p !== "/wardrobe/upload" },
-  { href: "/wardrobe/upload", label: "Snap", icon: "snap", snap: true, match: (p) => p === "/wardrobe/upload" },
-  { href: "/roulette", label: "Mix", icon: "mix", match: (p) => p.startsWith("/roulette") || p.startsWith("/capsule") },
-  { href: "/account", label: "You", icon: "you", match: (p) => p === "/account" || p === "/analytics" },
+  { href: "/wardrobe/upload", label: "Add", icon: "snap", snap: true, match: (p) => p === "/wardrobe/upload" },
+  { href: "/roulette", label: "Plan", icon: "mix", match: (p) => p.startsWith("/roulette") || p.startsWith("/capsule") },
+  { href: "/account", label: "Me", icon: "you", match: (p) => p === "/account" || p === "/analytics" },
 ];
 
 function BottomNav() {

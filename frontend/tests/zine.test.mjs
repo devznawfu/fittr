@@ -50,7 +50,7 @@ test("dateline is day + day.month", () => {
 test("every status gets its own stamp text, not only a color", () => {
   const texts = ["accepted", "worn", "rejected", "generated"].map((s) => statusStamp(s).text);
   assert.equal(new Set(texts).size, 4);
-  assert.equal(statusStamp("something-new").text, "MIXED");
+  assert.equal(statusStamp("something-new").text, "NEW");
 });
 
 test("score and receipt follow the section 8 formula", () => {

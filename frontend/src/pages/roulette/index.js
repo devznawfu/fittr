@@ -43,9 +43,9 @@ function MixDesk() {
 
   return (
     <>
-      <Dateline left="Mix desk" right={issueDate(new Date())} />
+      <Dateline left="Plan" right={issueDate(new Date())} />
       <h1 className="zine-display text-[54px] mt-2">
-        Pick your <span className="text-zine-tomato">scene</span>
+        Pick the <span className="text-zine-tomato">occasion</span>
       </h1>
       <WeatherTag state={weatherState} prefix="fittr checked:" />
 
@@ -102,7 +102,7 @@ function MixDesk() {
         disabled={mixing || weatherState.loading}
         className="zine-btn zine-btn-primary w-full  mt-5 zine-btn-lg"
       >
-        {mixing ? "Printing..." : "Print this fit →"}
+        {mixing ? "Making it..." : "Make my outfit →"}
       </button>
       <p className="text-[11px] text-zine-ink-muted mt-2">
         {weatherState.loading
@@ -114,7 +114,7 @@ function MixDesk() {
         href="/capsule"
         className="mt-6 flex justify-between items-center min-h-[44px] border-t-2 border-b-2 border-dashed border-zine-ink text-xs font-bold uppercase"
       >
-        Packing for a trip? Capsule planner <span aria-hidden="true">→</span>
+        Packing for a trip? Plan what to pack <span aria-hidden="true">→</span>
       </Link>
     </>
   );
@@ -123,7 +123,7 @@ function MixDesk() {
 export default function RoulettePage() {
   const { user } = useAuth();
   return (
-    <ZineShell title="Mix" authWhat="the mix desk">
+    <ZineShell title="Plan" authWhat="outfit planning">
       {user && <MixDesk />}
     </ZineShell>
   );

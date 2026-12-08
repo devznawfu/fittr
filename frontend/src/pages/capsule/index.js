@@ -86,10 +86,10 @@ function Planner() {
       <Dateline
         left={
           <Link href="/roulette" className="min-h-[44px] inline-flex items-center">
-            ← Mix desk
+            ← Back
           </Link>
         }
-        right="Capsule planner"
+        right="Trip packing"
       />
       <h1 className="zine-display text-[54px] mt-1">
         Pack the <span className="text-zine-tomato">bag</span>
@@ -226,7 +226,7 @@ function Planner() {
 export default function CapsulePlannerPage() {
   const { user } = useAuth();
   return (
-    <ZineShell title="Capsule planner" authWhat="the capsule planner">
+    <ZineShell title="Trip packing planner" authWhat="the trip packing planner">
       {user && <Planner />}
     </ZineShell>
   );

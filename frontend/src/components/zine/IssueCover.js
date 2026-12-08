@@ -35,7 +35,7 @@ function Cover({ outfit, weather, edition, fx, stamp = false, reels = null }) {
   return (
     <article
       className={`zine-cover ${fx ? `fx-${fx}` : ""}`}
-      aria-label={`Today's issue: ${(outfit.items || []).length} pieces`}
+      aria-label={`Today's outfit: ${(outfit.items || []).length} pieces`}
     >
       <header className="flex items-end justify-between gap-2 border-b-2 border-zine-ink pb-1">
         <p className="zine-cover-mast" aria-label="fittr">
@@ -83,7 +83,7 @@ function Cover({ outfit, weather, edition, fx, stamp = false, reels = null }) {
           style={stamp || reels ? { "--stamp-delay": `${reels ? REEL_STAMP_AT : STAMP_AT}ms` } : undefined}
         >
           {reels?.custom ? (
-            <Seal big={scorePercent(reels.customScore) ?? "?"} caption="your mix" size={76} />
+            <Seal big={scorePercent(reels.customScore) ?? "?"} caption="your outfit" size={76} />
           ) : (
             <Seal
               big={logged ? statusStamp(outfit.status).text : score ?? "—"}

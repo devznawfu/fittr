@@ -40,7 +40,7 @@ export default function ProcessingReceipt({ captureType, checks, job, item, erro
 
       <div className="zine-receipt zine-tilt-l px-5 pt-5 max-w-sm">
         <p className="zine-display text-2xl text-center">fittr</p>
-        <p className="text-[10px] text-center text-zine-ink-muted uppercase tracking-widest">closet intake receipt</p>
+        <p className="text-[10px] text-center text-zine-ink-muted uppercase tracking-widest">adding to your closet</p>
         <div className="zine-dashed my-3" />
         <ul className="space-y-1.5">
           <ReceiptLine label="Item" value={captureType?.label || "Photo"} />

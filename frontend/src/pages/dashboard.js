@@ -99,7 +99,7 @@ function TodayBoard() {
         router.push(`/roulette/result/${res.outfit.id}`);
       } catch (err) {
         setBusy(null);
-        setError({ title: "Couldn't save your mix", text: err.message, retry: false });
+        setError({ title: "Couldn't save your outfit", text: err.message, retry: false });
       }
       return;
     }
@@ -159,16 +159,16 @@ function TodayBoard() {
       {(!weatherState.weather || !outfit) && <WeatherTag state={weatherState} />}
 
       {loading ? (
-        <p className="zine-note text-lg mt-8 text-zine-ink-muted">pulling today&apos;s issue off the press...</p>
+        <p className="zine-note text-lg mt-8 text-zine-ink-muted">getting today&apos;s outfit...</p>
       ) : rack && rack.pieces === 0 ? (
         <div className="zine-cover mt-3 text-center">
           <p className="zine-cover-mast text-left">fittr</p>
-          <p className="zine-display text-[34px] mt-8">An empty rack</p>
+          <p className="zine-display text-[34px] mt-8">Your closet is empty</p>
           <p className="text-xs mt-2 mb-6 max-w-[26ch] mx-auto">
-            Snap a few pieces first. fittr needs at least a top and a bottom to print an issue.
+            Add a few pieces first. fittr needs at least a top and a bottom to make an outfit.
           </p>
           <Link href="/wardrobe/upload" className="zine-btn zine-btn-primary">
-            + Snap a piece
+            + Add a piece
           </Link>
         </div>
       ) : outfit ? (
@@ -184,9 +184,9 @@ function TodayBoard() {
             </p>
           </div>
           <div className="zine-halftone opacity-20 h-56 mt-4" aria-hidden="true" />
-          <p className="zine-note text-xl text-center -mt-36 relative">today&apos;s issue isn&apos;t printed yet</p>
+          <p className="zine-note text-xl text-center -mt-36 relative">no outfit yet today</p>
           <p className="text-[11px] text-center mt-2 mb-24 relative max-w-[30ch] mx-auto">
-            fittr reads the weather, your colors and what you kept, then picks the cover look.
+            fittr reads the weather, your colors and what you kept, then picks an outfit for you.
           </p>
         </div>
       )}
@@ -204,7 +204,7 @@ function TodayBoard() {
                 disabled={Boolean(busy)}
                 className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
               >
-                {busy === "wear" ? "Logging..." : custom ? "Wear your mix →" : logged ? "Open it →" : "Wear it →"}
+                {busy === "wear" ? "Logging..." : logged && !custom ? "See this outfit →" : "Wear this outfit →"}
               </button>
               <button
                 type="button"
@@ -212,7 +212,7 @@ function TodayBoard() {
                 disabled={Boolean(busy) || waitingForWeather}
                 className="zine-btn zine-btn-paper zine-btn-lg"
               >
-                {busy === "mix" ? "Spinning..." : Object.keys(locks).length ? "Spin the rest" : "Spin next issue"}
+                {busy === "mix" ? "Changing..." : Object.keys(locks).length ? "Change the unlocked pieces" : "New outfit"}
               </button>
             </>
           ) : (
@@ -222,7 +222,7 @@ function TodayBoard() {
               disabled={Boolean(busy) || waitingForWeather}
               className="zine-btn zine-btn-primary flex-1 zine-btn-lg"
             >
-              {busy === "mix" ? "Printing..." : "Print today's issue →"}
+              {busy === "mix" ? "Getting it..." : "Get today's outfit →"}
             </button>
           )}
         </div>
@@ -230,12 +230,12 @@ function TodayBoard() {
 
       <div className="mt-6 border-t-2 border-dashed border-zine-ink text-xs font-bold uppercase">
         <Link href="/history" className="zine-row flex justify-between items-center min-h-[44px]">
-          Back issues <span aria-hidden="true">→</span>
+          Past outfits <span aria-hidden="true">→</span>
         </Link>
         {rack && (
           <Link href={rack.toCheck ? "/wardrobe?needs_review=true" : "/wardrobe"} className="zine-row flex justify-between items-center min-h-[44px]">
             <span>
-              {rack.pieces} piece{rack.pieces === 1 ? "" : "s"} on the rack
+              {rack.pieces} piece{rack.pieces === 1 ? "" : "s"} in your closet
               {rack.toCheck > 0 && <span className="text-zine-tomato-text"> · {rack.toCheck} to check</span>}
             </span>
             <span aria-hidden="true">→</span>
