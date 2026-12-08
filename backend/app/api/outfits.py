@@ -3,10 +3,10 @@ from sqlalchemy.exc import IntegrityError
 from app.services.weather_service import WeatherError, get_current_weather, resolve_location
 from app.models.base import db
 from app.models.item import Item
-from app.models.outfit import ACTION_TO_STATUS, Outfit, OutfitFeedback, OutfitItem
+from app.models.outfit import ACTION_TO_STATUS, Outfit, OutfitFeedback, OutfitItem, slot_for_category
 from app.models.capsule import Capsule
 from app.core.middleware import jwt_required, validate_request, audit_log
-from app.schemas.outfit import OutfitGenerateSchema, OutfitFeedbackSchema, OutfitFavoriteSchema, CapsuleGenerateSchema
+from app.schemas.outfit import OutfitGenerateSchema, OutfitFeedbackSchema, OutfitFavoriteSchema, OutfitScoreSchema, CapsuleGenerateSchema
 from app.services.ai_engine import ai_engine
 from app.services.capsule_engine import capsule_engine
 from app.services.s3_service import storage_service
@@ -21,6 +21,38 @@ def build_items_lookup(item_ids, user_id):
     items = Item.query.filter(Item.id.in_(item_ids), Item.user_id == user_id).all()
     return {it.id: it.to_dict(get_signed_url_fn=storage_service.generate_signed_url) for it in items}
 
+def resolve_line(slots_to_ids, user_id):
+    """slot -> item id from the client, resolved to the user's own items.
+    Returns (slot -> Item or None, None) or (None, error response). Every id
+    is looked up by id AND owner (IDOR): someone else's item is a 404, the
+    same as a missing one. A piece must belong in the slot it's sent for."""
+    resolved = {}
+    for slot, item_id in (slots_to_ids or {}).items():
+        if item_id is None:
+            if slot in ("top", "bottom"):
+                return None, (jsonify({"error": {"code": "VALIDATION_ERROR",
+                                                 "message": f"Every look needs a {slot}."}}), 400)
+            resolved[slot] = None
+            continue
+        item = Item.query.filter_by(id=item_id, user_id=user_id).first()
+        if not item:
+            return None, (jsonify({"error": {"code": "ITEM_NOT_FOUND", "message": "Item not found."}}), 404)
+        if slot_for_category(item.category) != slot:
+            return None, (jsonify({"error": {"code": "VALIDATION_ERROR",
+                                             "message": f"{item.name} doesn't go in the {slot} slot."}}), 400)
+        resolved[slot] = item
+    return resolved, None
+
+
+def weather_for(validated_data):
+    """(weather dict, None) or (None, error response); the hub fetches it."""
+    try:
+        lat, lon, label = resolve_location(validated_data.lat, validated_data.lon, g.current_user)
+        return get_current_weather(lat, lon, label), None
+    except WeatherError as exc:
+        return None, (jsonify({"error": {"code": exc.code, "message": exc.message}}), exc.status)
+
+
 @outfits_bp.route("/generate", methods=["POST"])
 @jwt_required
 @validate_request(OutfitGenerateSchema)
@@ -29,17 +61,20 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
     Outfit roulette (CLAUDE.md section 8): weather filter -> pgvector candidates
     -> color / weather / preference score -> best combination with its breakdown.
     """
+    locked, error = resolve_line(validated_data.locked, g.user_id)
+    if error:
+        return error
+
     # Weather comes from the hub's weather service, never from the client.
-    try:
-        lat, lon, label = resolve_location(validated_data.lat, validated_data.lon, g.current_user)
-        weather_dict = get_current_weather(lat, lon, label)
-    except WeatherError as exc:
-        return jsonify({"error": {"code": exc.code, "message": exc.message}}), exc.status
+    weather_dict, error = weather_for(validated_data)
+    if error:
+        return error
 
     result = ai_engine.generate_outfit(
         user_id=g.user_id,
         weather=weather_dict,
         occasion=validated_data.occasion or "casual",
+        locked=locked,
     )
 
     if not result:
@@ -71,8 +106,29 @@ def generate_outfit(validated_data: OutfitGenerateSchema):
 
     return jsonify({
         "message": "Outfit generated successfully.",
-        "outfit": outfit_dict
+        "outfit": outfit_dict,
+        # The issue reels: per slot, every piece best first (the next-best swap next).
+        "reels": result["reels"],
     }), 201
+
+
+@outfits_bp.route("/score", methods=["POST"])
+@jwt_required
+@validate_request(OutfitScoreSchema)
+def score_outfit(validated_data: OutfitScoreSchema):
+    """
+    Live score for a look built on the reels: the same section 8 formula and
+    breakdown as /generate, against today's weather. Read only: nothing is
+    written, so it is safe to call after every swipe.
+    """
+    line, error = resolve_line(validated_data.items, g.user_id)
+    if error:
+        return error
+    weather_dict, error = weather_for(validated_data)
+    if error:
+        return error
+    metrics = ai_engine.score_line(g.user_id, weather_dict, list(line.values()))
+    return jsonify({"score": metrics["score"], "metrics": metrics}), 200
 
 @outfits_bp.route("/capsule", methods=["POST"])
 @jwt_required
