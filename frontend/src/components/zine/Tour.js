@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { readPrefs, setPref } from "../../lib/prefs";
 import { tourSteps } from "../../lib/tutorial";
 
@@ -80,23 +81,26 @@ export default function Tour({ ready }) {
   }, []);
   const next = () => (index + 1 < steps.length ? setIndex(index + 1) : finish());
 
-  // Focus the main button on each step; Esc skips the tour.
+  // Focus the main button on each step (once the note is on screen); Esc
+  // skips the tour.
+  const shown = Boolean(rect);
   useEffect(() => {
-    if (!step) return undefined;
+    if (!step || !shown) return undefined;
     nextRef.current?.focus({ preventScroll: true });
     const onKey = (e) => {
       if (e.key === "Escape") finish();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [step, finish]);
+  }, [step, shown, finish]);
 
   if (!step || !rect) return null;
 
   // The note goes below the target, or above it when there's no room; if
   // neither fits (a tall target on a small screen), it sits at the bottom of
-  // the window, over the target's lower edge.
-  const vh = window.innerHeight;
+  // the window (above the bottom nav), over the target's lower edge.
+  const nav = document.querySelector(".zine-nav");
+  const vh = Math.min(window.innerHeight, nav ? nav.getBoundingClientRect().top : window.innerHeight);
   const vw = window.innerWidth;
   const width = Math.min(320, vw - EDGE * 2);
   const below = rect.top + rect.height + PAD + GAP;
@@ -108,7 +112,10 @@ export default function Tour({ ready }) {
   const left = Math.max(EDGE, Math.min(rect.left + rect.width / 2 - width / 2, vw - EDGE - width));
   const last = index + 1 === steps.length;
 
-  return (
+  // Rendered at the shell's root, not inside <main>: main's enter motion
+  // makes it its own layer, which would keep the tour under the bottom nav.
+  const host = document.querySelector(".zine") || document.body;
+  return createPortal(
     <div className="zine-tour" aria-live="polite">
       {/* Catches taps so nothing behind the tour fires by accident. */}
       <div className="fixed inset-0 z-50" aria-hidden="true" />
@@ -141,6 +148,7 @@ export default function Tour({ ready }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    host
   );
 }

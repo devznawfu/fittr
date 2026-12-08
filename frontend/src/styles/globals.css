@@ -552,7 +552,11 @@ button.zine-row:active { background: rgba(232, 181, 58, 0.4); }
 .zine-start-next { background: rgba(232, 181, 58, 0.35); }
 .zine-tour-ring {
   border: 2px solid #1C1A17;
-  box-shadow: 0 0 0 3px #E8B53A, 0 0 0 9999px rgba(28, 26, 23, 0.45);
+}
+/* Beats the global "no shadows" rule the same way .zine-shadow does: a hard
+   ring and a hard spread, no blur. */
+.zine .zine-tour-ring {
+  box-shadow: 0 0 0 3px #E8B53A, 0 0 0 9999px rgba(28, 26, 23, 0.45) !important;
   transition: top 160ms ease-out, left 160ms ease-out, width 160ms ease-out, height 160ms ease-out;
 }
 .zine-calm .zine-tour-ring { transition: none; }
