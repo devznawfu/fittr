@@ -95,3 +95,34 @@ test("a closet card says when a piece is still processing or didn't take", () =>
   assert.deepEqual(cardState({ category: "footwear", wear_count: 2 }),
     { sticker: null, line: "SHOES · WORN 2×", tone: null });
 });
+
+test("the closet's add tile opens the camera on the open tab's type", async () => {
+  const { addPieceHref } = await import("../src/lib/zine.js");
+  assert.equal(addPieceHref(""), "/wardrobe/upload");
+  assert.equal(addPieceHref("footwear"), "/wardrobe/upload?type=shoes");
+  assert.equal(addPieceHref("upperwear"), "/wardrobe/upload?type=top");
+  // Bottoms could be pants, shorts or a skirt: let the user pick.
+  assert.equal(addPieceHref("lowerwear"), "/wardrobe/upload");
+});
+
+test("closet tabs split accessories into headwear and the rest", async () => {
+  const { matchesTab, cardMeta, addPieceHref } = await import("../src/lib/zine.js");
+  const cap = { category: "accessories", subcategory: "cap" };
+  const beanie = { category: "accessories", subcategory: "Beanie" };
+  const belt = { category: "accessories", subcategory: "belt" };
+  const tee = { category: "upperwear", subcategory: "t-shirt" };
+  assert.ok(matchesTab(cap, "headwear") && matchesTab(beanie, "headwear"));
+  assert.ok(!matchesTab(belt, "headwear") && matchesTab(belt, "accessories"));
+  assert.ok(!matchesTab(cap, "accessories"));
+  assert.ok(matchesTab(tee, "upperwear") && matchesTab(tee, "") && !matchesTab(tee, "headwear"));
+  assert.equal(cardMeta(cap), "HEADWEAR · NEW");
+  assert.equal(addPieceHref("headwear"), "/wardrobe/upload?type=cap");
+});
+
+test("an outfit's title: the user's name, else its pieces", async () => {
+  const { outfitTitle } = await import("../src/lib/zine.js");
+  const items = [{ slot: "top", color: "navy", subcategory: "t-shirt" }];
+  assert.equal(outfitTitle({ custom_name: "Rainy Monday", items }), "Rainy Monday");
+  assert.equal(outfitTitle({ custom_name: null, items }), "navy t-shirt");
+  assert.equal(outfitTitle({ items: [], name: "Casual navy Look" }), "Casual navy Look");
+});

@@ -5,7 +5,7 @@ import { useRouter } from "next/router";
 import { useAuth } from "../../hooks/useAuth";
 import { usePrefs } from "../../lib/prefs";
 import { useUiSounds } from "../../lib/uiSound";
-import NavIcon from "./NavIcons";
+import Icon from "./Icon";
 import GoogleG from "./GoogleG";
 
 // Bottom navigation: TODAY · CLOSET · + ADD · PLAN · ME (plain words, 2026-12-08).
@@ -36,7 +36,7 @@ function BottomNav() {
                 aria-current={active ? "page" : undefined}
                 className={`zine-nav-tab ${tab.snap ? "is-snap" : ""} ${active ? "is-active" : ""}`}
               >
-                <NavIcon name={tab.icon} />
+                <Icon name={tab.icon} />
                 <span className="zine-nav-label">{tab.label}</span>
               </Link>
             </li>
@@ -90,15 +90,43 @@ export default function ZineShell({ title, children, nav = true, requireAuth = t
     body = <SignedOut what={authWhat} />;
   }
 
+  // On a computer the app's phone column becomes a sheet of paper on a
+  // cutting-mat desk, with the page's name printed big and faint in the
+  // margins (decoration only; phones and the full-width landing are unchanged).
+  const desk = !full;
   return (
-    <div className={`zine zine-grain min-h-screen ${calm ? "zine-calm" : ""}`}>
+    <div
+      className={`zine zine-grain min-h-screen ${calm ? "zine-calm" : ""} ${desk ? "zine-desk" : ""} ${wide ? "is-wide" : ""}`}
+    >
       <Head>
         <title>{title ? `${title} · fittr` : "fittr"}</title>
       </Head>
       <div className="zine-checker" aria-hidden="true" />
+      {desk && (
+        <>
+          <div className="zine-desk-side is-left" aria-hidden="true">
+            <span className="zine-desk-word">{title || "fittr"}</span>
+          </div>
+          <div className="zine-desk-side is-right" aria-hidden="true">
+            <span className="zine-desk-note">fittr · the closet zine · vol. 1</span>
+            <span className="zine-desk-barcode" />
+          </div>
+        </>
+      )}
       {/* Keyed on the route so each new page plays the short enter motion
           (CSS only; off with reduced motion, shorter in calm mode). */}
-      <main key={pathname} className={`zine-enter mx-auto px-[18px] pt-6 ${nav ? "pb-28" : "pb-10"} ${full ? "max-w-md lg:max-w-[1150px]" : wide ? "max-w-md md:max-w-3xl" : "max-w-md"}`}>
+      <main
+        key={pathname}
+        className={`zine-enter mx-auto px-[18px] pt-6 ${nav ? "pb-28" : "pb-10"} ${
+          full ? "max-w-md lg:max-w-[1150px]" : wide ? "max-w-md md:max-w-3xl" : "max-w-md"
+        } ${desk ? `zine-sheet ${nav ? "has-nav" : ""}` : ""}`}
+      >
+        {desk && (
+          <>
+            <span className="zine-tape zine-sheet-tape is-left" aria-hidden="true" />
+            <span className="zine-tape zine-sheet-tape is-right" aria-hidden="true" />
+          </>
+        )}
         {body}
       </main>
       {nav && user && <BottomNav />}

@@ -6,7 +6,8 @@ from app.models.item import PROCESSING, READY, Item
 from app.models.outfit import ACTION_TO_STATUS, Outfit, OutfitFeedback, OutfitItem, slot_for_category
 from app.models.capsule import Capsule
 from app.core.middleware import jwt_required, validate_request, audit_log, rate_limit
-from app.schemas.outfit import OutfitGenerateSchema, OutfitFeedbackSchema, OutfitFavoriteSchema, OutfitScoreSchema, CapsuleGenerateSchema
+from app.schemas.outfit import (OutfitGenerateSchema, OutfitFeedbackSchema, OutfitFavoriteSchema, OutfitRenameSchema,
+                                OutfitScoreSchema, CapsuleGenerateSchema)
 from app.services.ai_engine import ai_engine
 from app.services.capsule_engine import capsule_engine
 from app.services.s3_service import storage_service
@@ -226,6 +227,29 @@ def get_outfit(outfit_id: str):
     items_lookup = build_items_lookup(outfit.item_ids, g.user_id)
     return jsonify({
         "outfit": outfit.to_dict(items_lookup=items_lookup)
+    }), 200
+
+@outfits_bp.route("/<outfit_id>", methods=["PATCH"])
+@jwt_required
+@rate_limit(max_requests=30, window_seconds=60)
+@validate_request(OutfitRenameSchema)
+def rename_outfit(outfit_id: str, validated_data: OutfitRenameSchema):
+    """
+    Gives an outfit the user's own name ({custom_name}, up to 60 characters;
+    blank or null clears it). Idempotent: sending the same name again changes
+    nothing. Protected by IDOR check.
+    """
+    outfit = Outfit.query.filter_by(id=outfit_id, user_id=g.user_id).first()
+    if not outfit:
+        return jsonify({"error": {"code": "OUTFIT_NOT_FOUND", "message": "Outfit record not found."}}), 404
+
+    name = " ".join((validated_data.custom_name or "").split())  # trim, collapse runs of spaces
+    outfit.custom_name = name or None
+    db.session.commit()
+    audit_log("outfit_renamed", g.user_id, {"outfit_id": outfit.id, "cleared": outfit.custom_name is None})
+
+    return jsonify({
+        "outfit": outfit.to_dict(items_lookup=build_items_lookup(outfit.item_ids, g.user_id))
     }), 200
 
 @outfits_bp.route("/<outfit_id>/feedback", methods=["POST"])

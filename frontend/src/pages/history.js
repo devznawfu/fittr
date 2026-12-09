@@ -8,7 +8,65 @@ import Notice from "../components/zine/Notice";
 import { useAuth } from "../hooks/useAuth";
 import { outfitsApi } from "../lib/api";
 import { useTemp } from "../lib/prefs";
-import { groupByDay, issueDate, issueLabel, issueTime, outfitNames } from "../lib/zine";
+import { groupByDay, issueDate, issueLabel, issueTime, outfitNames, outfitTitle } from "../lib/zine";
+
+/**
+ * Inline rename for one row of Past outfits: a text box (up to 60 characters)
+ * with Save and Cancel. Empty goes back to describing the outfit by its pieces.
+ */
+function RenameForm({ outfit, onSaved, onCancel }) {
+  const [draft, setDraft] = useState(outfit.custom_name || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const inputId = `rename-${outfit.id}`;
+
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const data = await outfitsApi.renameOutfit(outfit.id, draft.trim() || null);
+      onSaved(data.outfit);
+    } catch (err) {
+      setError(err.message || "Couldn't rename it. Try again.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} onKeyDown={(e) => e.key === "Escape" && onCancel()} className="flex items-center gap-3 py-2">
+      <OutfitThumb items={outfit.items} />
+      <span className="flex-1 min-w-0">
+        <label htmlFor={inputId} className="block text-[11px] font-bold uppercase">
+          Name this outfit
+        </label>
+        <input
+          id={inputId}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          maxLength={60}
+          autoFocus
+          placeholder={outfitNames(outfit.items) || "e.g. Rainy Monday"}
+          className="zine-input text-xs mt-1"
+        />
+        <span className="flex items-center gap-1.5 mt-1.5">
+          <button type="submit" disabled={busy} className="zine-btn zine-btn-ink px-3">
+            Save
+          </button>
+          <button type="button" onClick={onCancel} className="zine-btn zine-btn-paper px-3">
+            Cancel
+          </button>
+          <span className="text-[10px] text-zine-ink-muted leading-tight">Leave it empty to show the pieces.</span>
+        </span>
+        {error && (
+          <span role="alert" className="block text-xs text-zine-tomato-text font-bold mt-1">
+            {error}
+          </span>
+        )}
+      </span>
+    </form>
+  );
+}
 
 /**
  * BACK ISSUES: the last 50 fits (status stamp per row) and the favorites, as
@@ -21,6 +79,7 @@ function BackIssues() {
   const [history, setHistory] = useState(null);
   const [favorites, setFavorites] = useState(null);
   const [error, setError] = useState("");
+  const [renaming, setRenaming] = useState(null); // outfit id with the text box open
 
   useEffect(() => {
     Promise.all([outfitsApi.getHistory(), outfitsApi.getFavorites()])
@@ -41,6 +100,14 @@ function BackIssues() {
     } catch (err) {
       setError(err.message || "Couldn't update favorites.");
     }
+  };
+
+  // A renamed outfit comes back from the API: swap it into both lists.
+  const renamed = (outfit) => {
+    const swap = (list) => list && list.map((o) => (o.id === outfit.id ? { ...o, custom_name: outfit.custom_name } : o));
+    setHistory(swap);
+    setFavorites(swap);
+    setRenaming(null);
   };
 
   const meta = (o) => {
@@ -96,22 +163,44 @@ function BackIssues() {
                   </span>
                 </h2>
                 <ul>
-                  {day.outfits.map((o) => (
-                    <li key={o.id}>
-                      <Link href={`/roulette/result/${o.id}`} className="zine-row flex items-center gap-3 py-2">
+                  {day.outfits.map((o) =>
+                    renaming === o.id ? (
+                      <li key={o.id} className="border-b-[1.5px] border-dashed border-zine-ink">
+                        <RenameForm outfit={o} onSaved={renamed} onCancel={() => setRenaming(null)} />
+                      </li>
+                    ) : (
+                    <li key={o.id} className="flex items-center border-b-[1.5px] border-dashed border-zine-ink">
+                      {/* The divider runs under the Rename button too, so it sits on the row, not the link. */}
+                      <Link
+                        href={`/roulette/result/${o.id}`}
+                        className="zine-row flex-1 min-w-0 flex items-center gap-3 py-2"
+                        style={{ borderBottom: "none" }}
+                      >
                         <OutfitThumb items={o.items} />
                         <span className="flex-1 min-w-0">
                           <span className="block text-[11px] font-bold uppercase">
                             {issueLabel(o.created_at, o.edition)} · {issueTime(o.created_at)}
                             {o.is_favorite && <span className="text-zine-tomato-text" aria-label="favorite"> ♥</span>}
                           </span>
-                          <span className="block zine-note text-[16px] leading-snug truncate">{outfitNames(o.items) || o.name}</span>
+                          <span className="block zine-note text-[16px] leading-snug truncate">{outfitTitle(o)}</span>
+                          {o.custom_name && (
+                            <span className="block text-[10px] text-zine-ink-muted truncate">{outfitNames(o.items)}</span>
+                          )}
                           <span className="block text-[10px] text-zine-ink-muted mt-0.5">{meta(o)}</span>
                         </span>
                         <StatusStamp status={o.status} />
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => setRenaming(o.id)}
+                        aria-label={`Rename ${outfitTitle(o)}`}
+                        className="zine-link shrink-0 min-h-[44px] px-2 text-[10px] font-bold uppercase underline"
+                      >
+                        Rename
+                      </button>
                     </li>
-                  ))}
+                    )
+                  )}
                 </ul>
               </section>
             ))}
@@ -134,7 +223,7 @@ function BackIssues() {
                   <span className="flex justify-center">
                     <OutfitThumb items={o.items} width={120} height={140} />
                   </span>
-                  <span className="block zine-note text-[17px] mt-1.5 truncate">{outfitNames(o.items) || o.name}</span>
+                  <span className="block zine-note text-[17px] mt-1.5 truncate">{outfitTitle(o)}</span>
                   <span className="block text-[10px] font-bold">{issueDate(o.created_at)} · {meta(o)}</span>
                 </Link>
                 <button

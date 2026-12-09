@@ -29,6 +29,10 @@ class OutfitFeedbackSchema(BaseModel):
     action: Literal["accept", "reject", "worn"]
     feedback_notes: Optional[str] = Field(None, max_length=1000)
 
+class OutfitRenameSchema(BaseModel):
+    # The user's own name for an outfit; blank or null clears it.
+    custom_name: Optional[str] = Field(None, max_length=60)
+
 class OutfitFavoriteSchema(BaseModel):
     is_favorite: Optional[bool] = None
 
@@ -37,6 +41,8 @@ class DayForecastSchema(BaseModel):
     temperature: float = Field(20.0, description="Temperature in Celsius")
     condition: Optional[str] = "Clear"
     is_raining: bool = False
+    # What the day is for (trip planner). None = the trip's occasion.
+    occasion: Optional[Literal["casual", "travel", "work", "formal"]] = None
 
 class CapsuleGenerateSchema(BaseModel):
     days: int = Field(3, ge=2, le=14, description="Trip duration in days (2 to 14)")

@@ -19,15 +19,48 @@ export const SLOT_LABEL = {
   footwear: "Shoes",
 };
 
-// Closet tabs (items.category values).
+// Closet tabs. Most are an items.category; Headwear and Accessories split the
+// accessories category by subcategory (display only: the data model and the
+// engine's accessory slot are unchanged).
 export const CATEGORY_TABS = [
   { id: "", label: "All" },
   { id: "upperwear", label: "Tops" },
   { id: "outerwear", label: "Layers" },
   { id: "lowerwear", label: "Bottoms" },
   { id: "footwear", label: "Shoes" },
-  { id: "accessories", label: "Extras" },
+  { id: "headwear", label: "Headwear" },
+  { id: "accessories", label: "Accessories" },
 ];
+
+// Accessory subcategories worn on the head (app/cv/classify.py labels).
+const HEADWEAR = new Set(["cap", "beanie", "hat"]);
+
+export function isHeadwear(item) {
+  return (item?.category || "").toLowerCase() === "accessories" && HEADWEAR.has((item?.subcategory || "").toLowerCase());
+}
+
+/** Whether a piece shows under a closet tab ("" = All). */
+export function matchesTab(item, tabId) {
+  if (!tabId) return true;
+  if (tabId === "headwear") return isHeadwear(item);
+  if (tabId === "accessories") return (item?.category || "").toLowerCase() === "accessories" && !isHeadwear(item);
+  return (item?.category || "").toLowerCase() === tabId;
+}
+
+// The closet's "+ Add a piece" tile opens the camera on the type that matches
+// the open tab, where there is exactly one (Bottoms could be pants, shorts or
+// a skirt, so it goes to the picker). Keys are capture types (CLAUDE.md 10.1).
+const TAB_CAPTURE_TYPE = {
+  upperwear: "top",
+  outerwear: "jacket",
+  footwear: "shoes",
+  headwear: "cap",
+};
+
+export function addPieceHref(tabId) {
+  const type = TAB_CAPTURE_TYPE[tabId];
+  return type ? `/wardrobe/upload?type=${type}` : "/wardrobe/upload";
+}
 
 export const CATEGORY_LABEL = {
   upperwear: "Top",
@@ -135,7 +168,7 @@ export function pieceNote(item) {
 
 /** Closet card meta line, e.g. "TOP · WORN 6×" or "SHOES · NEW". */
 export function cardMeta(item) {
-  const kind = CATEGORY_LABEL[(item?.category || "").toLowerCase()] || "Piece";
+  const kind = isHeadwear(item) ? "Headwear" : CATEGORY_LABEL[(item?.category || "").toLowerCase()] || "Piece";
   const worn = item?.wear_count || 0;
   return `${kind} · ${worn > 0 ? `worn ${worn}×` : "new"}`.toUpperCase();
 }
@@ -267,6 +300,11 @@ export function outfitNames(items) {
   return headToToe(items)
     .map((it) => [it.color, (it.subcategory || it.name || "").toLowerCase()].filter(Boolean).join(" "))
     .join(", ");
+}
+
+/** An outfit's title: the user's own name, else its pieces, else the API name. */
+export function outfitTitle(outfit) {
+  return outfit?.custom_name || outfitNames(outfit?.items || []) || outfit?.name || "";
 }
 
 // Uploads without a name get the API default; show what it is instead.

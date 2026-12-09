@@ -170,3 +170,90 @@ def test_capsule_packs_shoes_not_socks(app):
     result = capsule_engine.generate_capsule(user.id, days=2, forecast=rain)
     packed = {it["id"] for it in result["packing_manifest"]}
     assert shoe.id in packed and socks.id not in packed
+
+
+def _dress_closet(email):
+    """A casual and a dressy version of each piece, at the same 10-30 C range."""
+    from app.models.base import db
+    from tests.conftest import make_item, make_user
+
+    user = make_user(email)
+    pieces = {}
+    for key, category, sub, color, tags in (
+        ("tee", "upperwear", "t-shirt", "white", ["casual", "streetwear"]),
+        ("shirt", "upperwear", "shirt", "white", ["classic", "smart-casual"]),
+        ("jeans", "lowerwear", "jeans", "navy", ["casual"]),
+        ("trousers", "lowerwear", "pants", "black", ["classic"]),
+        ("sneakers", "footwear", "sneakers", "white", ["casual"]),
+        ("oxfords", "footwear", "dress shoes", "black", ["classic"]),
+        ("blazer", "outerwear", "blazer", "navy", ["classic", "smart-casual"]),
+    ):
+        it = make_item(user, category, color=color, tags=tags)
+        it.subcategory = sub
+        pieces[key] = it
+    db.session.commit()
+    return user, pieces
+
+
+def test_each_day_is_dressed_for_its_own_occasion(app):
+    from app.services.capsule_engine import capsule_engine
+
+    user, p = _dress_closet("capsule-occasions@fittr.dev")
+    forecast = [
+        {"day": 1, "temperature": 22.0, "is_raining": False, "occasion": "casual"},
+        {"day": 2, "temperature": 22.0, "is_raining": False, "occasion": "formal"},
+        {"day": 3, "temperature": 22.0, "is_raining": False, "occasion": "travel"},
+    ]
+    result = capsule_engine.generate_capsule(user.id, days=3, forecast=forecast)
+    by_day = {d["day"]: d for d in result["schedule"]}
+    worn = {day: set(d["item_ids"]) for day, d in by_day.items()}
+
+    assert [by_day[d]["occasion"] for d in (1, 2, 3)] == ["casual", "formal", "travel"]
+    # Formal: shirt, trousers, dress shoes and the blazer (22 C, under 26).
+    assert {p["shirt"].id, p["trousers"].id, p["oxfords"].id, p["blazer"].id} <= worn[2]
+    # Casual and transit: the tee and sneakers, no blazer.
+    for day in (1, 3):
+        assert {p["tee"].id, p["sneakers"].id} <= worn[day]
+        assert p["blazer"].id not in worn[day]
+    assert result["name"] == "3-Day Mixed Capsule"
+    assert result["occasion"] == "mixed"
+
+
+def test_a_day_without_an_occasion_takes_the_trips(app):
+    from app.services.capsule_engine import capsule_engine
+
+    user, p = _dress_closet("capsule-trip-occasion@fittr.dev")
+    forecast = [{"day": d, "temperature": 22.0, "is_raining": False} for d in (1, 2)]
+    result = capsule_engine.generate_capsule(user.id, days=2, occasion="work", forecast=forecast)
+    assert all(d["occasion"] == "work" for d in result["schedule"])
+    assert result["name"] == "2-Day Work Capsule"
+    assert all(p["oxfords"].id in d["item_ids"] for d in result["schedule"])
+
+
+def test_capsule_api_takes_a_per_day_occasion(client, auth_headers):
+    seed_rich_closet(client, auth_headers)
+    forecast = [
+        {"day": 1, "temperature": 24, "is_raining": False, "occasion": "travel"},
+        {"day": 2, "temperature": 24, "is_raining": False, "occasion": "work"},
+    ]
+    res = client.post("/api/outfits/capsule", headers=auth_headers, json={"days": 2, "forecast": forecast})
+    assert res.status_code == 201
+    capsule = res.get_json()["capsule"]
+    assert [d["occasion"] for d in capsule["schedule"]] == ["travel", "work"]
+    assert capsule["occasion"] == "mixed"
+
+    bad = [{"day": 1, "temperature": 24, "occasion": "party"}]
+    res = client.post("/api/outfits/capsule", headers=auth_headers, json={"days": 2, "forecast": bad})
+    assert res.status_code == 400
+
+
+def test_occasion_fit_rules():
+    from types import SimpleNamespace as P
+    from app.services.occasion import occasion_fit
+
+    shirt = P(subcategory="shirt", style_tags=["classic"])
+    tee = P(subcategory="t-shirt", style_tags=["casual"])
+    assert occasion_fit(shirt, "formal") > 0.8 > 0.5 > occasion_fit(tee, "formal")
+    assert occasion_fit(tee, "casual") > occasion_fit(shirt, "casual")
+    # A heuristic-tagged piece with no subcategory or tags is neutral.
+    assert occasion_fit(P(subcategory=None, style_tags=None), "work") == 0.5
